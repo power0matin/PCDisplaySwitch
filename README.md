@@ -51,3 +51,13 @@ See [`PRIVACY.md`](PRIVACY.md) and [`SECURITY.md`](SECURITY.md). Third-party com
 The project source code and the seven owner-created artwork files listed in [`ARTWORK-RIGHTS.md`](ARTWORK-RIGHTS.md) are licensed under the MIT License; see [`LICENSE`](LICENSE) and [`LICENSE-STATUS.md`](LICENSE-STATUS.md). Dastkhat and other third-party components retain their own applicable licenses and terms; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 PlayStation is a trademark of Sony Interactive Entertainment. PCDisplaySwitch is not affiliated with or endorsed by any console maker.
+
+
+## Advanced automation
+
+The Setup page includes optional advanced settings:
+- Custom global PC and Console hotkeys.
+- Optional VCP 0x60 input command on Windows suspend and confirmed power-off. Logoff, restart and unclassified shutdowns are skipped using System event 1074. It does not change Windows topology or claim visual confirmation.
+- Optional local HTTP API, disabled by default and bound only to `127.0.0.1`, protected by a Bearer token.
+
+Endpoints: `GET /api/status`, `POST /api/switch/pc`, and `POST /api/switch/console`. A `202 Accepted` response means the command was queued, not completed. Keep the token out of source control and logs. The API has no CORS support and is not a security boundary against other processes running as the same Windows user.

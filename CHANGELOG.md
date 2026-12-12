@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add configurable, validated global PC/Console hotkeys with conflict rollback.
+- Add opt-in input-source switching on Windows suspend and confirmed power-off; classify System event 1074 and skip logoff, restart and unclassified shutdowns. It sends only calibrated VCP 0x60 commands and does not change Windows display topology or claim visual confirmation.
+- Add an opt-in loopback-only HTTP automation API with Bearer authentication, bounded command queue, status endpoint and orderly shutdown.
+- Add an advanced automation settings dialog and harden saved workspace restoration with snapshot bounds checks and fallback to the current primary display when a saved monitor is unavailable.
+
+
 ## 1.0.4
 
 - Release licensing: the project source code and seven owner-created artwork files are documented under the MIT License; Dastkhat and other third-party components retain their own terms.

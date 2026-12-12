@@ -83,3 +83,31 @@
 - کانال هدف این نسخه Preview است و باید به‌صورت GitHub Pre-release منتشر شود. تا زمانی که تمام Gateهای الزامی، از جمله آزمون Windows PowerShell 5.1، آزمون سخت‌افزار واقعی، امضای Authenticode و Pin مستقل ControlMyMonitor تکمیل نشده‌اند، نسخه Stable نیست.
 - امضای Authenticode: فایل اجرایی فقط وقتی ناشر تأییدشده دارد که در `RELEASE_MANIFEST.json` وضعیت `signed-verified` ثبت شده باشد. نام «Matin Shahabadi» در متادیتای فایل به‌تنهایی اثبات ناشر نیست.
 - فهرست آزمون‌های Windows و سخت‌افزار و محدودیت‌های شناخته‌شدهٔ DDC/CI، VCP 0x60، کابل، مبدل، داک و درایور: `WINDOWS_VALIDATION.md`. موارد باز: `RELEASE_CHECKLIST.md`.
+
+
+## تنظیمات پیشرفته و اتوماسیون
+
+از مسیر «تنظیم نمایشگرها ← تنظیمات پیشرفته و اتوماسیون» می‌توان میانبرهای PC و Console را تغییر داد. میانبر باید حداقل یک کلید اصلاح‌کننده Ctrl، Alt یا Win و یک کلید اصلی داشته باشد. میانبرهای یکسان یا میانبرهایی که Windows نتواند ثبت کند، پذیرفته نمی‌شوند.
+
+### تغییر ورودی هنگام Sleep یا Shutdown
+
+این قابلیت به‌صورت پیش‌فرض خاموش است. هنگام Sleep، فرمان VCP 0x60 برای ورودی انتخاب‌شده ارسال می‌شود. هنگام Shutdown، برنامه رویداد System شماره 1074 را بررسی می‌کند و فقط وقتی Power Off تأیید شود فرمان را می‌فرستد؛ Logoff، Restart و وضعیت نامشخص را رد می‌کند. این تشخیص به دسترسی خواندن System Event Log نیاز دارد. چیدمان و اتصال نمایشگرهای Windows تغییر نمی‌کند و تأیید تصویری انجام نمی‌شود. به‌دلیل زمان‌بندی Windows و محدودیت Firmware/DDC/CI، تکمیل فرمان تضمین‌شده نیست.
+
+### Local HTTP API
+
+API به‌صورت پیش‌فرض خاموش است و پس از فعال‌سازی فقط روی `127.0.0.1` گوش می‌دهد. درخواست‌ها به توکن Bearer نیاز دارند. توکن را در Git، Log یا فایل عمومی قرار نده.
+
+نمونه PowerShell:
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:PCDS_API_TOKEN" }
+Invoke-RestMethod http://127.0.0.1:17842/api/status -Headers $headers
+Invoke-RestMethod http://127.0.0.1:17842/api/switch/pc -Method Post -Headers $headers
+Invoke-RestMethod http://127.0.0.1:17842/api/switch/console -Method Post -Headers $headers
+```
+
+- `GET /api/status`: وضعیت برنامه
+- `POST /api/switch/pc`: صف‌کردن درخواست PC
+- `POST /api/switch/console`: صف‌کردن درخواست Console
+
+پاسخ `202 Accepted` فقط به معنی قرارگرفتن درخواست در صف است، نه تکمیل تعویض ورودی. API فاقد CORS است و مرز امنیتی در برابر سایر Processهای اجراشده با همان حساب Windows محسوب نمی‌شود.
