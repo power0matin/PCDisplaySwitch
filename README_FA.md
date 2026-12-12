@@ -18,6 +18,16 @@
 
 پشتیبانی به مدل نمایشگر، Firmware، کابل، درگاه، آداپتور، Dock و درایور گرافیک بستگی دارد. برخی دستگاه‌ها DDC/CI را از DisplayPort یا مسیرهای واسط عبور نمی‌دهند. عملکرد روی همه مانیتورها تضمین نمی‌شود.
 
+## دریافت نسخه 1.0.4 (Preview)
+
+- [دریافت بسته ویندوز x64 (ZIP) — پیشنهادشده](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.4/PCDisplaySwitch-1.0.4-win-x64.zip)
+- [دریافت فایل اجرایی مستقل ویندوز x64 (EXE)](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.4/PCDisplaySwitch.exe)
+- [دریافت کد منبع (Source ZIP)](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.4/PCDisplaySwitch-1.0.4-source.zip)
+- [دریافت فهرست SHA-256 برای بررسی فایل‌ها](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.4/SHA256SUMS.txt)
+- [مشاهده صفحه کامل انتشار و یادداشت‌ها](https://github.com/power0matin/PCDisplaySwitch/releases/tag/v1.0.4)
+
+برای نصب، فایل ZIP را استخراج و `Install.cmd` را اجرا کن. برای استفاده پرتابل، می‌توانی مستقیماً `PCDisplaySwitch.exe` را اجرا کنی. فایل اجرایی مستقل هم بدون استخراج ZIP قابل اجراست. پیش از اجرا، هش فایل دانلودشده را با `SHA256SUMS.txt` تطبیق بده.
+
 ## راه‌اندازی
 
 1. فایل `PCDisplaySwitch.exe` را اجرا کن. برنامه نیاز به نصب جداگانه ندارد و فایل‌هایش را در `%LOCALAPPDATA%\PCDisplaySwitch\runtime` باز می‌کند.
