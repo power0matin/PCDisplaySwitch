@@ -4820,6 +4820,10 @@ $null = Set-LocalImage 'HeroLogoImage' 'logo-symbol.png'
 
 # Window lifecycle and tray cleanup.
 $Window.Add_StateChanged({ if ($Window.WindowState -eq [System.Windows.WindowState]::Minimized) { $Window.Hide() } })
+$Window.Add_Closed({
+    # The main window is modeless; stop the dispatcher only after an explicit close.
+    try { $Window.Dispatcher.BeginInvokeShutdown([System.Windows.Threading.DispatcherPriority]::Normal) } catch { }
+})
 $Window.Add_Closing({
     try { Stop-PS5WindowPlacementWatcher } catch { }
     try { Stop-PCDisplaySwitchAutomation } catch { Write-AppLog ('Automation cleanup warning: ' + $_.Exception.Message) }
@@ -4917,4 +4921,7 @@ $Window.Add_ContentRendered({
     [void]$Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, $script:DeferredStartupAction)
 })
 
-[void]$Window.ShowDialog()
+# Keep the WPF dispatcher alive while the main window is hidden in the system tray.
+# ShowDialog() can end its modal loop when the window is hidden, terminating the tray process.
+$Window.Show()
+[System.Windows.Threading.Dispatcher]::Run()
