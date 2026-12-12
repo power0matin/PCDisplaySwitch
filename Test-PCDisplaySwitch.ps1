@@ -83,9 +83,9 @@ try {
         Assert-Test ($automationSource -match 'TcpListener' -and $automationSource -match '127.0.0.1' -and $automationSource -match 'Authorization' -and $automationSource -match 'ConcurrentQueue') 'Local API is loopback-only, authenticated and queue-based'
         Assert-Test ($automationSource -match '/api/status' -and $automationSource -match '/api/switch/pc' -and $automationSource -match '/api/switch/console') 'Local API exposes status and switch endpoints'
     }
-    Assert-Test ($source -match 'window layout contains more than 250' -and $source -match 'Saved monitor unavailable') 'Workspace restore validates snapshots and falls back when a saved monitor is disconnected'
 
     $source = [System.IO.File]::ReadAllText($MainScript, [System.Text.Encoding]::UTF8)
+    Assert-Test ($source -match 'window layout contains more than 250' -and $source -match 'Saved monitor unavailable') 'Workspace restore validates snapshots and falls back when a saved monitor is disconnected'
     Assert-Test ($source -match 'PCDisplaySwitch.Automation.ps1' -and $source -match 'BtnAutomationSettings') 'Advanced automation module is loaded and reachable from Setup UI'
     Assert-Test ($source -match 'device-bound visual calibration' -and $source -match 'Test-InputVisualConfirmation \$Mode \$DeviceId') 'Saved input confirmation is bound to the exact ASUS identity and selected VCP code'
     $confirmStart = $source.IndexOf('function Confirm-InputSwitch(')
