@@ -1,0 +1,55 @@
+﻿{
+  "project": "PCDisplaySwitch",
+  "version": "1.0.4",
+  "generated_at": "2026-12-12T14:12:53Z",
+  "validation_environment": "PowerShell 7 on Linux (static/package checks), Mono C# compiler and runtime (launcher); Windows PowerShell 5.1/WPF not available.",
+  "static": {
+    "status": "PASS",
+    "suites": [
+      {
+        "name": "powershell-package-checks",
+        "tool": "pwsh",
+        "status": "PASS",
+        "pass": 310,
+        "fail": 0,
+        "skip": 5
+      },
+      {
+        "name": "launcher-payload-integrity",
+        "tool": "mono",
+        "status": "PASS",
+        "pass": 56,
+        "fail": 0,
+        "skip": 0
+      },
+      {
+        "name": "build-gate-unit-tests",
+        "tool": "python-unittest",
+        "status": "PASS",
+        "pass": 44,
+        "fail": 0,
+        "skip": 0
+      }
+    ],
+    "powershell_static": {
+      "pass": 310,
+      "fail": 0,
+      "skip_by_mode": [
+        "Package files match BUILD_MANIFEST.json"
+      ]
+    }
+  },
+  "windows_runtime_in_this_run": {
+    "status": "NOT_RUN",
+    "reason": "Executed on a non-Windows host; these checks were skipped, not passed.",
+    "not_run": [
+      "WPF XAML runtime load: Requires Windows (WPF is unavailable on this platform).",
+      "Transparent PNG validation: Requires Windows System.Drawing (GDI+).",
+      "Windows PowerShell 5.1 parses all shipped scripts: Requires Windows.",
+      "Launcher verifies its embedded payload (--verify-runtime): Requires Windows."
+    ]
+  },
+  "hardware": {
+    "status": "NOT_RUN"
+  }
+}

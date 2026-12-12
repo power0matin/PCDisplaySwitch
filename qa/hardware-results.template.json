@@ -1,0 +1,24 @@
+﻿{
+  "schema": "pcds-hardware-results/1",
+  "app_version": "FILL: version under test, for example 1.0.4",
+  "package_digest": "FILL: package_digest value from the BUILD_MANIFEST.json of the tested package",
+  "tester": "FILL: name of the person who ran the tests",
+  "date": "FILL: YYYY-MM-DD",
+  "hardware": {
+    "monitor_model": "FILL",
+    "gpu_and_driver": "FILL",
+    "cable_adapter_dock": "FILL"
+  },
+  "results": [
+    { "id": "ddc-detection", "status": "NOT_RUN", "notes": "" },
+    { "id": "input-dp", "status": "NOT_RUN", "notes": "" },
+    { "id": "input-hdmi", "status": "NOT_RUN", "notes": "" },
+    { "id": "safe-mode", "status": "NOT_RUN", "notes": "" },
+    { "id": "strict-mode", "status": "NOT_RUN", "notes": "" },
+    { "id": "snapshot-recovery", "status": "NOT_RUN", "notes": "" },
+    { "id": "disconnect-reconnect", "status": "NOT_RUN", "notes": "" },
+    { "id": "sleep-resume", "status": "NOT_RUN", "notes": "" },
+    { "id": "topology-restore", "status": "NOT_RUN", "notes": "" },
+    { "id": "resolution-refresh-preserved", "status": "NOT_RUN", "notes": "" }
+  ]
+}

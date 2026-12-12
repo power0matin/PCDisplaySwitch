@@ -1,0 +1,21 @@
+# Build output and local release bundles
+GitHub-Final/
+dist/
+
+# Never commit signing material, environment files, or credentials
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+*.cer
+.env
+.env.*
+*.env
+
+# Compiled output and local caches
+*.exe
+*.dll
+*.pdb
+__pycache__/
+*.pyc

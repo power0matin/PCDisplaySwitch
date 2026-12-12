@@ -1,0 +1,293 @@
+﻿{
+  "name": "PCDisplaySwitch",
+  "version": "1.0.4",
+  "display_version": "1.0.4",
+  "release_channel": "Preview",
+  "publisher": {
+    "name": "Matin Shahabadi",
+    "metadata_only": true,
+    "note": "File metadata names the maintainer. It is not a verified Windows publisher; see signing in RELEASE_MANIFEST.json."
+  },
+  "platform": "Windows 10/11 x64",
+  "runtime": "PCDisplaySwitch.exe (.NET Framework 4.x launcher) -> Windows PowerShell 5.1 + WPF + WinForms components built into Windows",
+  "artifact_type": "Single-file executable launcher embedding the PowerShell/WPF application and its integrity manifest; per-user installer via Install.cmd",
+  "installer": "Install.cmd -> PCDisplaySwitch.exe --install -> Install-PCDisplaySwitch.ps1",
+  "uninstaller": "Uninstall.cmd -> PCDisplaySwitch.exe --uninstall -> Uninstall-PCDisplaySwitch.ps1",
+  "install_scope": "Current Windows user under %LOCALAPPDATA%\\Programs\\PCDisplaySwitch",
+  "user_data": "%LOCALAPPDATA%\\PCDisplaySwitch; preserved on ordinary uninstall",
+  "font": {
+    "family": "Dastkhat",
+    "release": "v1.220",
+    "distribution": "bundled and cached per-user; downloaded from the official GitHub source only if the bundled file fails verification",
+    "license": "SIL Open Font License 1.1"
+  },
+  "validation": {
+    "static": {
+      "status": "PASS",
+      "suites": [
+        {
+          "name": "powershell-package-checks",
+          "tool": "pwsh",
+          "status": "PASS",
+          "pass": 310,
+          "fail": 0,
+          "skip": 5
+        },
+        {
+          "name": "launcher-payload-integrity",
+          "tool": "mono",
+          "status": "PASS",
+          "pass": 56,
+          "fail": 0,
+          "skip": 0
+        },
+        {
+          "name": "build-gate-unit-tests",
+          "tool": "python-unittest",
+          "status": "PASS",
+          "pass": 44,
+          "fail": 0,
+          "skip": 0
+        }
+      ]
+    },
+    "windows_runtime": {
+      "status": "NOT_RUN"
+    },
+    "hardware": {
+      "status": "NOT_RUN"
+    }
+  },
+  "gates": {
+    "static_tests": {
+      "status": "PASS",
+      "detail": "PowerShell package checks, launcher integrity tests, build-gate tests."
+    },
+    "windows_runtime": {
+      "status": "NOT_RUN",
+      "detail": "No Windows PowerShell 5.1 evidence supplied."
+    },
+    "hardware_validation": {
+      "status": "NOT_RUN",
+      "detail": "No hardware acceptance evidence supplied."
+    },
+    "authenticode_signing": {
+      "status": "UNRESOLVED",
+      "detail": "No code-signing certificate supplied; the build is unsigned."
+    },
+    "controlmymonitor_pin": {
+      "status": "UNRESOLVED",
+      "detail": "Unpinned: no independently verified SHA-256 available."
+    },
+    "project_license": {
+      "status": "PASS",
+      "detail": "MIT is documented for project-owned source and artwork; third-party terms remain separate."
+    },
+    "artwork_rights": {
+      "status": "PASS",
+      "detail": "Owner confirmation covers all seven artwork files."
+    }
+  },
+  "signing_policy": {
+    "requested_at_build": false,
+    "note": "The final signature state is recorded in RELEASE_MANIFEST.json after signing; this embedded manifest cannot contain it."
+  },
+  "package_digest": "510a943b0948cc9a3c9de52f407fd89f4dd51356c66346c290159e136b9214da",
+  "application_license": "MIT License — applies to PCDisplaySwitch source code and the seven owner-created artwork files; third-party components retain their own applicable licenses and terms. See LICENSE, LICENSE-STATUS.md and THIRD_PARTY_NOTICES.md.",
+  "files": [
+    {
+      "path": "ARTWORK-RIGHTS.md",
+      "size_bytes": 1841,
+      "sha256": "db7e0a2edaaf18bcce2edf91b240ba3ab1d694811c37762101ef1966a75f1bf7"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "size_bytes": 13591,
+      "sha256": "2bdc996a3c70f39173924b8cf0e49b038c2d254c39569833750ece8522014750"
+    },
+    {
+      "path": "Diagnose-PCDisplaySwitch-DDC.ps1",
+      "size_bytes": 11984,
+      "sha256": "5adb0fcbf8e2430c7184a67db9c9fdad54307f3f9da11b5898770b15775f8f6a"
+    },
+    {
+      "path": "Install-PCDisplaySwitch.ps1",
+      "size_bytes": 12718,
+      "sha256": "e45eae74f69e06700e1bb3c0c25537cafbbf7d9c6ec7e19547e7c7e351f3808b"
+    },
+    {
+      "path": "Install.cmd",
+      "size_bytes": 392,
+      "sha256": "68c6bdc607cffccafecb4fc9ad992509b79fc1bf5244c771b4036e417f83e8a8"
+    },
+    {
+      "path": "LICENSE",
+      "size_bytes": 1073,
+      "sha256": "d0b0712f7a5e90bfbfa267bbad66e100d5fc9e44b6175ff66ebcbac70143411d"
+    },
+    {
+      "path": "LICENSE-STATUS.md",
+      "size_bytes": 1937,
+      "sha256": "00b528233e945d96acfd5353fc651a4205a8ddb8c430f6a2fdaa3f69b6e9d5d8"
+    },
+    {
+      "path": "OFL.txt",
+      "size_bytes": 4495,
+      "sha256": "f63a3eb41bea840deb4b204a4036832bd4d23ea642f1ad8d7584b564d7388bc1"
+    },
+    {
+      "path": "PCDisplaySwitch.ps1",
+      "size_bytes": 373738,
+      "sha256": "fc8e05146a62be05f04cbce15546cfd23c809d77b287c202ee7ce1f570e75e8d"
+    },
+    {
+      "path": "PRIVACY.md",
+      "size_bytes": 1882,
+      "sha256": "0ff855d0d6427c18f36bbb4a50f23c9343b0d510388f9b9eb2ad000c4c70f7f7"
+    },
+    {
+      "path": "QA_STATIC_RESULTS.json",
+      "size_bytes": 1541,
+      "sha256": "2ae7cec36b6df4b4e00b9368a6981ac45032173e523306e8326715b29470f256"
+    },
+    {
+      "path": "README.md",
+      "size_bytes": 3186,
+      "sha256": "e5a37d19428e663aa7e3f9d0d75ad5f522f4fbee26f89b6a89946f1a6a9ad491"
+    },
+    {
+      "path": "README_FA.md",
+      "size_bytes": 7217,
+      "sha256": "4c85c7a6cf271fab0f9b986ce22d4eb1f17bf3e2c5e106e65c1a7bb30cb2f805"
+    },
+    {
+      "path": "RELEASE_CHECKLIST.md",
+      "size_bytes": 3500,
+      "sha256": "c98caf52c9d0a6f83dac45edb8f06c02b5c57651c023f73f1ca133317f998eb2"
+    },
+    {
+      "path": "RELEASE_NOTES_FA.md",
+      "size_bytes": 3561,
+      "sha256": "40067c1d26fad41c0a4b849d811598cc1a8ac00e809ebfcd6f164fe6c637f91c"
+    },
+    {
+      "path": "Recover-PC-Display.ps1",
+      "size_bytes": 9778,
+      "sha256": "cfcee60b2afc0c443f619d80d5130269c523bc10c3f291d7fea68e561369a123"
+    },
+    {
+      "path": "Run-PCDisplaySwitch.cmd",
+      "size_bytes": 337,
+      "sha256": "e43b44d5c0ed198ead386dd0a3843743f9028e121972ccd1139ab2f47bc81167"
+    },
+    {
+      "path": "Run-PCDisplaySwitch.vbs",
+      "size_bytes": 647,
+      "sha256": "34223a6de0c7b505676c1ae0976f548f958319db7979f3b4037d2470a061d288"
+    },
+    {
+      "path": "SECURITY.md",
+      "size_bytes": 3405,
+      "sha256": "83e97c26331d49f5bc34bcd00fcd25c0529945c690dbb4dc26d80739c1658c31"
+    },
+    {
+      "path": "Start-PCDisplaySwitch.ps1",
+      "size_bytes": 11655,
+      "sha256": "7dbe582f885d474d6bd83207446064705db3ceddfda7317bbd94ed6744c58270"
+    },
+    {
+      "path": "TEST_REPORT.md",
+      "size_bytes": 2251,
+      "sha256": "b4dbea2430e74b76a11fe9b477f5f4b31253e2c06bf59054394d63071aa957e1"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "size_bytes": 3322,
+      "sha256": "3d86c9df0139269d3113ab79329d3e7aec13ca7646a4f1b50f016d69889a0ffd"
+    },
+    {
+      "path": "Test-PCDisplaySwitch.ps1",
+      "size_bytes": 98998,
+      "sha256": "b5f77f3ccd7b4b4a75a0123aec35da57b5d5c5ea9efd98948341922b7c34cab5"
+    },
+    {
+      "path": "UPGRADE_NOTES_FA.md",
+      "size_bytes": 1469,
+      "sha256": "18b7ea425a5f7ad46a91a4730c1eaf4c93a99ccaffd1131be41c96c170bbf108"
+    },
+    {
+      "path": "Uninstall-PCDisplaySwitch.ps1",
+      "size_bytes": 6196,
+      "sha256": "e27cbbecd83514dfe135f4ee48a8114b207b08180bcc9afa21cc21e222221ecb"
+    },
+    {
+      "path": "Uninstall.cmd",
+      "size_bytes": 455,
+      "sha256": "3a85f69c6d8764ae57c6bd6d4d0578e1cdacb07a969719c51eba3da98597eefb"
+    },
+    {
+      "path": "WEBSITE-PUBLISHING.md",
+      "size_bytes": 2355,
+      "sha256": "fad14cfd7ff3e46bebdfd729f918b79092b1bedddf07609ba1c6677b13bd1348"
+    },
+    {
+      "path": "WINDOWS_VALIDATION.md",
+      "size_bytes": 5099,
+      "sha256": "00c6a8ceea508eb9b373e6b128656b7912258a74227a8dd83f3d97dc0f2ac398"
+    },
+    {
+      "path": "assets/console-mode.png",
+      "size_bytes": 307794,
+      "sha256": "05a759643300ee7f2370e7cf0c7668269b9fbe8ee3df00dfc5534eacf78da201"
+    },
+    {
+      "path": "assets/fonts/Dastkhat-Bold.ttf",
+      "size_bytes": 219380,
+      "sha256": "bead8de1dfae9e0333d9a27f5093b49f2b90023ce842ecea568466f0a764a772"
+    },
+    {
+      "path": "assets/fonts/Dastkhat-Regular.ttf",
+      "size_bytes": 216952,
+      "sha256": "74597b7fed73a7e41b0664563156e0108feaac25982eb01b1d4252c7da6d1139"
+    },
+    {
+      "path": "assets/logo-symbol.png",
+      "size_bytes": 14214,
+      "sha256": "84cb6c1cf37a4538f0dd4162cfeba99944429a5997ba29982cd3633cdb8c5629"
+    },
+    {
+      "path": "assets/logo.png",
+      "size_bytes": 7311,
+      "sha256": "752127bc90ed98c88fd4eda66225eef8d3928b30987c058dcf6df8249174e7cc"
+    },
+    {
+      "path": "assets/logo.svg",
+      "size_bytes": 1490,
+      "sha256": "fe56ea48d0eaf2c01698940387c128754a5b7a87566d716a55a97e4f494d0277"
+    },
+    {
+      "path": "assets/pc-mode.png",
+      "size_bytes": 607129,
+      "sha256": "9a9b0108ca206e407b8006fab0c5bb3fda2b481673c45377a4e0c26bdabd9bde"
+    },
+    {
+      "path": "assets/pcdisplayswitch.ico",
+      "size_bytes": 20957,
+      "sha256": "5e28a827e2c247230a6653f18cfad5e94a03dce26b57d784c8e8567fe507b71e"
+    },
+    {
+      "path": "assets/workspace-hero.jpg",
+      "size_bytes": 221212,
+      "sha256": "95ca939f0a0372e126c1e613ffcc4bfea4e6e39c3b4e79f98f98bdad2ff343ba"
+    },
+    {
+      "path": "qa/hardware-results.template.json",
+      "size_bytes": 1094,
+      "sha256": "bff3ed4be8714141f7a431abcbf9517fdf33a1edcf552012e450226bd2c9f419"
+    }
+  ],
+  "maintainer_website": "https://matinshahabadi.ir/",
+  "maintainer_github_profile": "https://github.com/power0matin",
+  "about_page": true,
+  "hardware_target": "Two physical displays: one DDC/CI input-switchable display and one Windows desktop display; selected by stable physical identity"
+}

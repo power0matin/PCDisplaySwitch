@@ -1,2 +1,13 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Normalize text files to LF while leaving detected binary files untouched.
+* text=auto eol=lf
+
+# Explicit binary assets and generated Windows artifacts.
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ttf binary
+*.exe binary
+*.dll binary
+*.pdb binary
+*.zip binary
