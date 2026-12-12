@@ -1,29 +1,42 @@
 # Optional automation features for PCDisplaySwitch. Dot-sourced by the main WPF script.
 
 function ConvertTo-PCDSHotkeySpec([string]$Shortcut) {
-    $parts=@($Shortcut.Split('+') | ForEach-Object {$_.Trim()} | Where-Object {$_})
-    if($parts.Count -lt 2){throw 'Hotkey requires a modifier and one key.'}
-    [uint32]$mods=0; $keyName=$null
-    foreach($part in $parts){
-        switch -Regex ($part.ToLowerInvariant()){
-            '^(ctrl|control)$' {$mods=$mods -bor 0x2;continue}
-            '^alt$' {$mods=$mods -bor 0x1;continue}
-            '^shift$' {$mods=$mods -bor 0x4;continue}
-            '^(win|windows)$' {$mods=$mods -bor 0x8;continue}
-            default {if($keyName){throw 'Only one non-modifier key is allowed.'};$keyName=$part}
+    if ([string]::IsNullOrWhiteSpace($Shortcut)) { throw 'Hotkey cannot be empty.' }
+    $parts = @($Shortcut.Split('+') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($parts.Count -lt 2) { throw 'Hotkey requires a modifier and one key.' }
+    [uint32]$mods = 0
+    $keyName = $null
+    foreach ($part in $parts) {
+        $normalized = $part.ToLowerInvariant()
+        if ($normalized -in @('ctrl','control')) {
+            if (($mods -band 0x2) -ne 0) { throw 'Duplicate Ctrl modifier.' }; $mods = $mods -bor 0x2
+        } elseif ($normalized -eq 'alt') {
+            if (($mods -band 0x1) -ne 0) { throw 'Duplicate Alt modifier.' }; $mods = $mods -bor 0x1
+        } elseif ($normalized -eq 'shift') {
+            if (($mods -band 0x4) -ne 0) { throw 'Duplicate Shift modifier.' }; $mods = $mods -bor 0x4
+        } elseif ($normalized -in @('win','windows')) {
+            if (($mods -band 0x8) -ne 0) { throw 'Duplicate Win modifier.' }; $mods = $mods -bor 0x8
+        } else {
+            if ($keyName) { throw 'Only one main key is allowed.' }; $keyName = $part
         }
     }
-    if(($mods -band 0xB)-eq 0){throw 'Ctrl, Alt or Win is required.'}
-    if(-not $keyName){throw 'Missing main key.'}
-    if($keyName -match '^[A-Za-z]$'){$key=[System.Windows.Forms.Keys][char]$keyName.ToUpperInvariant()}
-    elseif($keyName -match '^[0-9]$'){$key=[System.Windows.Forms.Keys]([int][System.Windows.Forms.Keys]::D0+[int]::Parse($keyName))}
-    elseif($keyName -match '^(?i)F([1-9]|1[0-9]|2[0-4])$'){$key=[System.Windows.Forms.Keys]([int][System.Windows.Forms.Keys]::F1+([int]$Matches[1]-1))}
-    else{try{$key=[System.Windows.Forms.Keys][Enum]::Parse([System.Windows.Forms.Keys],$keyName,$true)}catch{throw ('Unsupported key: '+$keyName)}}
-    if([int]$key -eq 0 -or $key -in @([System.Windows.Forms.Keys]::ControlKey,[System.Windows.Forms.Keys]::Menu,[System.Windows.Forms.Keys]::ShiftKey,[System.Windows.Forms.Keys]::LWin,[System.Windows.Forms.Keys]::RWin)){throw 'Invalid main key.'}
-    $canonical=($parts|ForEach-Object{switch -Regex ($_.ToLowerInvariant()){'^(ctrl|control)$'{'Ctrl'}'^alt$'{'Alt'}'^shift$'{'Shift'}'^(win|windows)$'{'Win'}default{(Get-Culture).TextInfo.ToTitleCase($_.ToLowerInvariant())}}}) -join '+'
-    return [pscustomobject]@{Modifiers=$mods;VirtualKey=[uint32]([int]$key);Canonical=$canonical}
+    if (($mods -band 0xB) -eq 0) { throw 'Ctrl, Alt or Win is required.' }
+    if (-not $keyName) { throw 'Main key is missing.' }
+    if ($keyName -match '^[A-Za-z]$') { $key = [System.Windows.Forms.Keys][char]$keyName.ToUpperInvariant() }
+    elseif ($keyName -match '^[0-9]$') { $key = [System.Windows.Forms.Keys]([int][System.Windows.Forms.Keys]::D0 + [int]::Parse($keyName)) }
+    elseif ($keyName -match '^(?i)F([1-9]|1[0-9]|2[0-4])$') { $key = [System.Windows.Forms.Keys]([int][System.Windows.Forms.Keys]::F1 + ([int]$Matches[1] - 1)) }
+    else { try { $key = [System.Windows.Forms.Keys][Enum]::Parse([System.Windows.Forms.Keys], $keyName, $true) } catch { throw ('Unsupported main key: ' + $keyName) } }
+    if ([int]$key -eq 0 -or $key -in @([System.Windows.Forms.Keys]::ControlKey,[System.Windows.Forms.Keys]::Menu,[System.Windows.Forms.Keys]::ShiftKey,[System.Windows.Forms.Keys]::LWin,[System.Windows.Forms.Keys]::RWin)) { throw 'Invalid main key.' }
+    $canonicalParts = foreach ($part in $parts) {
+        $normalized = $part.ToLowerInvariant()
+        if ($normalized -in @('ctrl','control')) { 'Ctrl' }
+        elseif ($normalized -eq 'alt') { 'Alt' }
+        elseif ($normalized -eq 'shift') { 'Shift' }
+        elseif ($normalized -in @('win','windows')) { 'Win' }
+        else { (Get-Culture).TextInfo.ToTitleCase($normalized) }
+    }
+    return [pscustomobject]@{ Modifiers = $mods; VirtualKey = [uint32]([int]$key); Canonical = ($canonicalParts -join '+') }
 }
-
 function Unregister-ConfiguredGlobalHotkeys {
     if($script:HotKeyHandle -ne [IntPtr]::Zero){
         foreach($id in @($script:RegisteredHotKeys.ToArray())){
@@ -49,6 +62,8 @@ function Register-ConfiguredGlobalHotkeys {
         }
         $script:HotKeySource.AddHook($script:HotKeyHook)
     }
+    $oldPc = $script:ActivePcHotkeySpec
+    $oldConsole = $script:ActiveConsoleHotkeySpec
     Unregister-ConfiguredGlobalHotkeys
     $pc=ConvertTo-PCDSHotkeySpec ([string]$script:Settings.PcHotkey)
     $console=ConvertTo-PCDSHotkeySpec ([string]$script:Settings.ConsoleHotkey)
@@ -57,7 +72,18 @@ function Register-ConfiguredGlobalHotkeys {
     $b=[PCDisplaySwitchNative.Native]::RegisterApplicationHotKey($script:HotKeyHandle,0x5102,$console.Modifiers,$console.VirtualKey)
     if($a){$script:RegisteredHotKeys.Add(0x5101)}
     if($b){$script:RegisteredHotKeys.Add(0x5102)}
-    if(-not $a -or -not $b){Unregister-ConfiguredGlobalHotkeys;throw 'Hotkey registration failed or conflicts with another application.'}
+    if(-not $a -or -not $b){
+        Unregister-ConfiguredGlobalHotkeys
+        if ($oldPc -and $oldConsole) {
+            $restorePc = [PCDisplaySwitchNative.Native]::RegisterApplicationHotKey($script:HotKeyHandle,0x5101,$oldPc.Modifiers,$oldPc.VirtualKey)
+            $restoreConsole = [PCDisplaySwitchNative.Native]::RegisterApplicationHotKey($script:HotKeyHandle,0x5102,$oldConsole.Modifiers,$oldConsole.VirtualKey)
+            if ($restorePc) { $script:RegisteredHotKeys.Add(0x5101) }
+            if ($restoreConsole) { $script:RegisteredHotKeys.Add(0x5102) }
+        }
+        throw 'Hotkey registration failed or conflicts with another application; previous registrations were restored when possible.'
+    }
+    $script:ActivePcHotkeySpec = $pc
+    $script:ActiveConsoleHotkeySpec = $console
     Write-AppLog ('Configured hotkeys active: PC='+$pc.Canonical+'; Console='+$console.Canonical+'.')
 }
 
@@ -96,29 +122,39 @@ function Start-PCDSLocalApi {
     if(-not [bool]$script:Settings.LocalApiEnabled -or $script:ApiListener){return}
     $port=[int]$script:Settings.LocalApiPort;$token=[string]$script:Settings.LocalApiToken
     if($port -lt 1024 -or $port -gt 65535 -or $token.Length -lt 40){throw 'Invalid Local API port or token.'}
-    $listener=New-Object System.Net.HttpListener;$listener.Prefixes.Add(('http://127.0.0.1:{0}/' -f $port));$listener.Start()
+    $listener=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,$port);$listener.Start()
     $queue=New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]'
     $status=[hashtable]::Synchronized(@{mode=[string]$script:Settings.LastMode;switching=$false;version=$AppVersion})
     $runspace=[System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace();$runspace.Open()
     $runspace.SessionStateProxy.SetVariable('Listener',$listener);$runspace.SessionStateProxy.SetVariable('Queue',$queue);$runspace.SessionStateProxy.SetVariable('Token',$token);$runspace.SessionStateProxy.SetVariable('Status',$status)
     $server=@'
-while ($Listener.IsListening) {
-  $ctx=$null
-  try{$ctx=$Listener.GetContext()}catch{break}
-  try{
-    $req=$ctx.Request;$res=$ctx.Response
-    $authorized=([System.Net.IPAddress]::IsLoopback($req.RemoteEndPoint.Address)) -and ([string]$req.Headers['Authorization'] -ceq ('Bearer '+$Token))
-    $code=200;$data=@{error='not_found'}
-    if(-not $authorized){$code=401;$data=@{error='unauthorized'}}
-    elseif($req.HttpMethod -eq 'GET' -and $req.Url.AbsolutePath -eq '/api/status'){$data=@{ok=$true;mode=[string]$Status['mode'];switching=[bool]$Status['switching'];version=[string]$Status['version']}}
-    elseif($req.HttpMethod -eq 'POST' -and $req.Url.AbsolutePath -in @('/api/switch/pc','/api/switch/console')){
-      if($req.ContentLength64 -gt 0){$code=400;$data=@{error='empty_body_required'}}
-      elseif($Queue.Count -ge 8){$code=429;$data=@{error='queue_full'}}
-      else{$cmd=if($req.Url.AbsolutePath -eq '/api/switch/pc'){'PC'}else{'PS5'};[void]$Queue.Enqueue($cmd);$code=202;$data=@{ok=$true;queued=$cmd}}
-    }
-    $bytes=[Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $data -Compress))
-    $res.StatusCode=$code;$res.ContentType='application/json; charset=utf-8';$res.Headers['Cache-Control']='no-store';$res.ContentLength64=$bytes.Length;$res.OutputStream.Write($bytes,0,$bytes.Length);$res.Close()
-  }catch{try{$ctx.Response.StatusCode=500;$ctx.Response.Close()}catch{}}
+while ($Listener.Server.IsBound) {
+  $client=$null; $reader=$null
+  try { $client=$Listener.AcceptTcpClient() } catch { break }
+  try {
+    $stream=$client.GetStream();$stream.ReadTimeout=2000
+    $reader=[System.IO.StreamReader]::new($stream,[Text.Encoding]::ASCII,$false,1024,$true)
+    $requestLine=$reader.ReadLine();if($requestLine -and $requestLine.Length -gt 4096){throw 'HTTP request line too long.'};$headers=@{};$headerCount=0
+    while($true){$line=$reader.ReadLine();if($null -eq $line -or $line.Length -eq 0){break};$headerCount++;if($headerCount -gt 64){throw 'Too many HTTP headers.'};if($line.Length -gt 8192){throw 'HTTP header too long.'};$colon=$line.IndexOf(':');if($colon -gt 0){$headers[$line.Substring(0,$colon).Trim().ToLowerInvariant()]=$line.Substring($colon+1).Trim()}}
+    $parts=@();if($requestLine){$parts=@($requestLine.Split(' '))}
+    $method=if($parts.Count -ge 1){$parts[0]}else{''};$path=if($parts.Count -ge 2){$parts[1]}else{''}
+    $remote=$client.Client.RemoteEndPoint;$auth=[string]$headers['authorization'];$expected='Bearer '+$Token;$diff=0
+    if($auth.Length -eq $expected.Length){for($i=0;$i -lt $expected.Length;$i++){$diff=$diff -bor ([int][char]$auth[$i] -bxor [int][char]$expected[$i])}}
+    $authorized=($remote -and [System.Net.IPAddress]::IsLoopback($remote.Address) -and $auth.Length -eq $expected.Length -and $diff -eq 0)
+    $code=200;$reason='OK';$data=@{error='not_found'}
+    if(-not $authorized){$code=401;$reason='Unauthorized';$data=@{error='unauthorized'}}
+    elseif($method -eq 'GET' -and $path -eq '/api/status'){$data=@{ok=$true;mode=[string]$Status['mode'];switching=[bool]$Status['switching'];version=[string]$Status['version']}}
+    elseif($method -eq 'POST' -and $path -in @('/api/switch/pc','/api/switch/console')){
+      if([int64]$headers['content-length'] -gt 0 -or $headers['transfer-encoding']){$code=400;$reason='Bad Request';$data=@{error='empty_body_required'}}
+      elseif($Queue.Count -ge 8){$code=429;$reason='Too Many Requests';$data=@{error='queue_full'}}
+      else{$cmd=if($path -eq '/api/switch/pc'){'PC'}else{'PS5'};[void]$Queue.Enqueue($cmd);$code=202;$reason='Accepted';$data=@{ok=$true;queued=$cmd}}
+    }else{$code=404;$reason='Not Found'}
+    $body=[Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $data -Compress))
+    $cr=[char]13;$lf=[char]10
+    $headerText=("HTTP/1.1 {0} {1}{2}{3}Content-Type: application/json; charset=utf-8{2}{3}Content-Length: {4}{2}{3}Cache-Control: no-store{2}{3}Connection: close{2}{3}{2}{3}" -f $code,$reason,$cr,$lf,$body.Length)
+    $header=[Text.Encoding]::ASCII.GetBytes($headerText)
+    $stream.Write($header,0,$header.Length);$stream.Write($body,0,$body.Length);$stream.Flush()
+  } catch {} finally {try{if($reader){$reader.Dispose()}}catch{};try{if($client){$client.Close()}}catch{}}
 }
 '@
     $ps=[powershell]::Create();$ps.Runspace=$runspace;[void]$ps.AddScript($server);$async=$ps.BeginInvoke()
@@ -134,7 +170,7 @@ while ($Listener.IsListening) {
 }
 function Stop-PCDSLocalApi {
     try{if($script:ApiTimer){$script:ApiTimer.Stop()}}catch{}
-    try{if($script:ApiListener){$script:ApiListener.Stop();$script:ApiListener.Close()}}catch{}
+    try{if($script:ApiListener){$script:ApiListener.Stop()}}catch{}
     try{if($script:ApiPowerShell -and $script:ApiAsync -and -not $script:ApiAsync.IsCompleted){$script:ApiPowerShell.Stop()}}catch{}
     try{if($script:ApiPowerShell){$script:ApiPowerShell.Dispose()}}catch{}
     try{if($script:ApiRunspace){$script:ApiRunspace.Close();$script:ApiRunspace.Dispose()}}catch{}
@@ -158,13 +194,33 @@ function Show-PCDisplaySwitchAutomationSettings {
     $cancel=New-Object System.Windows.Controls.Button;Set-UiContentText $cancel 'انصراف';$cancel.Padding=[System.Windows.Thickness]::new(14,8,14,8)
     $row=New-Object System.Windows.Controls.StackPanel;$row.Orientation='Horizontal';[void]$row.Children.Add($save);[void]$row.Children.Add($cancel);[void]$p.Children.Add($row);$d.Content=$p
     $save.Add_Click({
+      $oldPc=[string]$script:Settings.PcHotkey;$oldConsole=[string]$script:Settings.ConsoleHotkey
+      $oldLife=[bool]$script:Settings.LifecycleSwitchEnabled;$oldTarget=[string]$script:Settings.LifecycleTarget
+      $oldApi=[bool]$script:Settings.LocalApiEnabled;$oldPort=[int]$script:Settings.LocalApiPort;$oldToken=[string]$script:Settings.LocalApiToken
       try{
-        $a=ConvertTo-PCDSHotkeySpec $pc.Text;$b=ConvertTo-PCDSHotkeySpec $console.Text;if($a.Canonical -eq $b.Canonical){throw 'Hotkeys must be different.'}
+        $a=ConvertTo-PCDSHotkeySpec $pc.Text;$b=ConvertTo-PCDSHotkeySpec $console.Text
+        if($a.Canonical -eq $b.Canonical){throw 'Hotkeys must be different.'}
         $n=0;if(-not [int]::TryParse($port.Text,[ref]$n) -or $n -lt 1024 -or $n -gt 65535){throw 'API port must be 1024..65535.'}
         if($api.IsChecked -and $token.Text.Length -lt 40){throw 'Generate an API token before enabling the API.'}
-        $script:Settings.PcHotkey=$a.Canonical;$script:Settings.ConsoleHotkey=$b.Canonical;$script:Settings.LifecycleSwitchEnabled=[bool]$life.IsChecked;$script:Settings.LifecycleTarget=if($target.SelectedIndex -eq 0){'PC'}else{'PS5'};$script:Settings.LocalApiEnabled=[bool]$api.IsChecked;$script:Settings.LocalApiPort=$n;$script:Settings.LocalApiToken=$token.Text
-        Save-Settings;Register-ConfiguredGlobalHotkeys;Stop-PCDSLocalApi;if($script:Settings.LocalApiEnabled){Start-PCDSLocalApi};Write-AppLog 'Automation settings saved.';$d.DialogResult=$true;$d.Close()
-      }catch{Show-Message $_.Exception.Message 'Automation settings' 'OK' 'Error'|Out-Null}
+        $script:Settings.PcHotkey=$a.Canonical;$script:Settings.ConsoleHotkey=$b.Canonical
+        $script:Settings.LifecycleSwitchEnabled=[bool]$life.IsChecked
+        $script:Settings.LifecycleTarget=if($target.SelectedIndex -eq 0){'PC'}else{'PS5'}
+        $script:Settings.LocalApiEnabled=[bool]$api.IsChecked;$script:Settings.LocalApiPort=$n;$script:Settings.LocalApiToken=$token.Text
+        Register-ConfiguredGlobalHotkeys
+        Stop-PCDSLocalApi
+        if($script:Settings.LocalApiEnabled){Start-PCDSLocalApi}
+        Save-Settings
+        Write-AppLog 'Automation settings saved.'
+        $d.DialogResult=$true;$d.Close()
+      }catch{
+        $script:Settings.PcHotkey=$oldPc;$script:Settings.ConsoleHotkey=$oldConsole
+        $script:Settings.LifecycleSwitchEnabled=$oldLife;$script:Settings.LifecycleTarget=$oldTarget
+        $script:Settings.LocalApiEnabled=$oldApi;$script:Settings.LocalApiPort=$oldPort;$script:Settings.LocalApiToken=$oldToken
+        try{Register-ConfiguredGlobalHotkeys}catch{Write-AppLog ('Hotkey rollback failed: '+$_.Exception.Message)}
+        try{Stop-PCDSLocalApi;if($oldApi){Start-PCDSLocalApi}}catch{Write-AppLog ('API rollback failed: '+$_.Exception.Message)}
+        try{Save-Settings}catch{Write-AppLog ('Settings rollback persistence failed: '+$_.Exception.Message)}
+        Show-Message $_.Exception.Message 'Automation settings' 'OK' 'Error'|Out-Null
+      }
     }.GetNewClosure())
     $cancel.Add_Click({$d.DialogResult=$false;$d.Close()}.GetNewClosure())
     [void]$d.ShowDialog()
