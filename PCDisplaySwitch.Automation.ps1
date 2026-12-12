@@ -1,4 +1,4 @@
-# Optional automation features for PCDisplaySwitch. Dot-sourced by the main WPF script.
+﻿# Optional automation features for PCDisplaySwitch. Dot-sourced by the main WPF script.
 
 function ConvertTo-PCDSHotkeySpec([string]$Shortcut) {
     if ([string]::IsNullOrWhiteSpace($Shortcut)) { throw 'Hotkey cannot be empty.' }
