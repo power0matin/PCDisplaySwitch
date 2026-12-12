@@ -1462,6 +1462,13 @@ $DefaultSettings = [ordered]@{
     DisplayPortVisualConfirmedAt = ''
     HdmiVisualConfirmedAt = ''
     AutoStartWithWindows = $false
+    PcHotkey = 'Ctrl+Alt+P'
+    ConsoleHotkey = 'Ctrl+Alt+5'
+    LifecycleSwitchEnabled = $false
+    LifecycleTarget = 'PS5'
+    LocalApiEnabled = $false
+    LocalApiPort = 17842
+    LocalApiToken = ''
     StrictSecondScreenOnly = $false
     StrictSecondScreenOnlyExplicit = $false
     LastPs5Topology = 'UNKNOWN'
@@ -1539,6 +1546,7 @@ function Save-Settings {
         Move-Item -LiteralPath $temporaryPath -Destination $ConfigPath -Force
     }
 }
+. (Join-Path $PSScriptRoot 'PCDisplaySwitch.Automation.ps1')
 if ($script:StrictModeNeedsMigration -or $script:InputMappingNeedsMigration) {
     try { Save-Settings } catch { $script:ConfigLoadWarning = 'تنظیمات به حالت امن و نیازمند بازبینی ورودی‌ها مهاجرت داده شد اما ذخیره خودکار آن ناموفق بود: ' + $_.Exception.Message }
 }
@@ -2500,19 +2508,32 @@ function Restore-PCWindowLayout {
     }
 
     $captured = @($document.Windows)
+    if ($captured.Count -gt 250) { throw 'PC window layout contains more than 250 entries; refusing an unbounded restore.' }
     $restored = 0
     $failed = 0
+    $availableDisplays = @(Get-Displays | Where-Object { $_.AttachedToDesktop })
+    $primaryDisplay = $availableDisplays | Where-Object { $_.IsPrimary } | Select-Object -First 1
     foreach ($windowPlacement in $captured) {
         try {
+            if ([int]$windowPlacement.Width -lt 80 -or [int]$windowPlacement.Height -lt 60 -or [int]$windowPlacement.Width -gt 16384 -or [int]$windowPlacement.Height -gt 16384 -or [Math]::Abs([int]$windowPlacement.X) -gt 100000 -or [Math]::Abs([int]$windowPlacement.Y) -gt 100000) { $failed++; Write-AppLog 'Skipped invalid saved window geometry.'; continue }
+            $restoreMonitorName = [string]$windowPlacement.MonitorDeviceName
+            $monitorExists = $availableDisplays | Where-Object { [string]$_.GdiName -ieq $restoreMonitorName } | Select-Object -First 1
+            $restoreX = [int]$windowPlacement.X; $restoreY = [int]$windowPlacement.Y
+            if (-not $monitorExists -and $primaryDisplay) {
+                $restoreMonitorName = [string]$primaryDisplay.GdiName
+                $screen = [System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.DeviceName -ieq $restoreMonitorName } | Select-Object -First 1
+                if ($screen) { $bounds = $screen.WorkingArea; $restoreX = [Math]::Max($bounds.Left,[Math]::Min($restoreX,$bounds.Right-[Math]::Min([int]$windowPlacement.Width,$bounds.Width))); $restoreY = [Math]::Max($bounds.Top,[Math]::Min($restoreY,$bounds.Bottom-[Math]::Min([int]$windowPlacement.Height,$bounds.Height))) }
+                Write-AppLog ('Saved monitor unavailable; restoring window on current primary display: ' + $restoreMonitorName)
+            }
             $success = [PCDisplaySwitchNative.Native]::RestoreUserWindowPlacement(
                 [int64]$windowPlacement.Handle,
                 [int]$windowPlacement.ProcessId,
                 [string]$windowPlacement.ProcessName,
                 [string]$windowPlacement.ClassName,
                 [string]$windowPlacement.WindowTitle,
-                [string]$windowPlacement.MonitorDeviceName,
-                [int]$windowPlacement.X,
-                [int]$windowPlacement.Y,
+                $restoreMonitorName,
+                $restoreX,
+                $restoreY,
                 [int]$windowPlacement.Width,
                 [int]$windowPlacement.Height,
                 [int]$windowPlacement.ShowCommand,
@@ -4094,46 +4115,9 @@ function Update-AutoStartUi {
 
 function Initialize-GlobalHotkeys {
     if ($script:HotkeysInitialized) { return }
-    try {
-        $interop = New-Object -TypeName System.Windows.Interop.WindowInteropHelper -ArgumentList $Window
-        $handle = $interop.EnsureHandle()
-        $source = [System.Windows.Interop.HwndSource]::FromHwnd($handle)
-        if (-not $source) { throw 'WPF window message source is unavailable.' }
-
-        $script:HotKeyHandle = $handle
-        $script:HotKeyHook = [System.Windows.Interop.HwndSourceHook]{
-            param($hwnd, $message, $wParam, $lParam, [ref]$handled)
-            if ($message -eq 0x0312) {
-                $id = $wParam.ToInt32()
-                $handled.Value = $true
-                if ($id -eq 0x5101) {
-                    try { Invoke-ScreenSwitch 'PC' }
-                    catch { Write-AppLog ('Global PC hotkey failed: ' + $_.Exception.Message); Show-Message $_.Exception.Message 'PCDisplaySwitch' 'OK' 'Error' | Out-Null }
-                } elseif ($id -eq 0x5102) {
-                    try { Invoke-ScreenSwitch 'PS5' }
-                    catch { Write-AppLog ('Global Console hotkey failed: ' + $_.Exception.Message); Show-Message $_.Exception.Message 'PCDisplaySwitch' 'OK' 'Error' | Out-Null }
-                }
-            }
-            return [IntPtr]::Zero
-        }
-        $source.AddHook($script:HotKeyHook)
-        $script:HotKeySource = $source
-
-        # MOD_ALT=0x1, MOD_CONTROL=0x2, MOD_NOREPEAT is added in the native wrapper.
-        $pcRegistered = [PCDisplaySwitchNative.Native]::RegisterApplicationHotKey($handle, 0x5101, 0x0003, 0x50)
-        $ps5Registered = [PCDisplaySwitchNative.Native]::RegisterApplicationHotKey($handle, 0x5102, 0x0003, 0x35)
-        if ($pcRegistered) { $script:RegisteredHotKeys.Add(0x5101) } else { Write-AppLog ('Ctrl+Alt+P could not be registered. Win32 error: ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error()) }
-        if ($ps5Registered) { $script:RegisteredHotKeys.Add(0x5102) } else { Write-AppLog ('Ctrl+Alt+5 could not be registered. Win32 error: ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error()) }
-        if ($pcRegistered -or $ps5Registered) {
-            Write-AppLog ('Global shortcuts ready: Ctrl+Alt+P = PC (' + $pcRegistered + '), Ctrl+Alt+5 = Console (' + $ps5Registered + ').')
-        } else {
-            Write-AppLog 'Global shortcuts are unavailable because another application may already use them. Tray and dashboard switching remain available.'
-        }
-    } catch {
-        Write-AppLog ('Global hotkey initialization failed: ' + $_.Exception.Message)
-    } finally {
-        $script:HotkeysInitialized = $true
-    }
+    try { Register-ConfiguredGlobalHotkeys }
+    catch { Write-AppLog ('Global hotkey initialization failed: ' + $_.Exception.Message) }
+    finally { $script:HotkeysInitialized = $true }
 }
 
 [xml]$Xaml = @'
@@ -4428,6 +4412,7 @@ function Initialize-GlobalHotkeys {
                                         </Border>
                                     </StackPanel>
                                 </Border>
+                            <Button x:Name="BtnAutomationSettings" Style="{StaticResource SecondaryButton}" Content="تنظیمات پیشرفته و اتوماسیون" Padding="15,9" HorizontalAlignment="Left" Margin="0,14,0,0"/>
                             </StackPanel></ScrollViewer>
                         </Grid>
                         <Grid x:Name="ActivityPage" Visibility="Collapsed">
@@ -4533,7 +4518,7 @@ $Window.Resources['AppFontFamily'] = $Window.FontFamily
 Apply-UiBidiToLogicalTree $Window
 
 # Bind named controls to script scope.
-$names = @('RootHost','TitleLogoImage','HeroLogoImage','AppSurface','BusyOverlay','BusyTitle','BusySubtitle','BusyStepCounter','BusyStepTitle','BusyStepDescription','BusyProgressBar','BusyProgressHint','BusyPercent','BusySpinnerRotate','TitleBarSurface','TitleBarGrid','BtnAutoConfigure','TitleDragRegion','ThemeButton','MinButton','CloseButton','NavOverview','NavSetup','NavActivity','NavAbout','PageTitle','ModeBadge','StatusText','BtnPcMode','BtnPs5Mode','BtnRefresh','AsusCardName','AsusCardConnection','AsusCardState','SecondaryCardName','SecondaryCardConnection','SecondaryCardState','OverviewPage','SetupPage','ActivityPage','AboutPage','AboutVersionText','BtnAboutWebsite','BtnAboutGithub','AsusCombo','SecondaryCombo','BtnScan','BtnSaveDevices','ChkStrictSecondScreenOnly','DdcState','BtnReadDdc','BtnInstallCmm','DpCombo','HdmiCombo','DpCustomCodeText','HdmiCustomCodeText','InputByteModeCombo','BtnTestDp','BtnTestHdmi','BtnSaveInputs','DdcText','BtnSaveLayout','BtnInstallTool','ToolState','BtnAutoStart','AutoStartState','VersionTextHeader','VersionTextFooter','LogList','BtnClearLog','FontStatus','WorkspaceHeroImage','PcModeImage','Ps5ModeImage')
+$names = @('RootHost','TitleLogoImage','HeroLogoImage','AppSurface','BusyOverlay','BusyTitle','BusySubtitle','BusyStepCounter','BusyStepTitle','BusyStepDescription','BusyProgressBar','BusyProgressHint','BusyPercent','BusySpinnerRotate','TitleBarSurface','TitleBarGrid','BtnAutoConfigure','TitleDragRegion','ThemeButton','MinButton','CloseButton','NavOverview','NavSetup','NavActivity','NavAbout','PageTitle','ModeBadge','StatusText','BtnPcMode','BtnPs5Mode','BtnRefresh','AsusCardName','AsusCardConnection','AsusCardState','SecondaryCardName','SecondaryCardConnection','SecondaryCardState','OverviewPage','SetupPage','ActivityPage','AboutPage','AboutVersionText','BtnAboutWebsite','BtnAboutGithub','AsusCombo','SecondaryCombo','BtnScan','BtnSaveDevices','ChkStrictSecondScreenOnly','DdcState','BtnReadDdc','BtnInstallCmm','DpCombo','HdmiCombo','DpCustomCodeText','HdmiCustomCodeText','InputByteModeCombo','BtnTestDp','BtnTestHdmi','BtnSaveInputs','DdcText','BtnSaveLayout','BtnInstallTool','ToolState','BtnAutoStart','AutoStartState','BtnAutomationSettings','VersionTextHeader','VersionTextFooter','LogList','BtnClearLog','FontStatus','WorkspaceHeroImage','PcModeImage','Ps5ModeImage')
 foreach ($name in $names) { Set-Variable -Name $name -Value $Window.FindName($name) -Scope Script }
 $script:VersionTextHeader.Text = $AppDisplayVersion + ' ' + $AppReleaseChannel.ToUpperInvariant()
 Set-UiTextBlockText $script:VersionTextFooter ('نسخه ' + $AppDisplayVersion)
@@ -4778,6 +4763,7 @@ $script:BtnSaveInputs.Add_Click({
 $script:BtnSaveLayout.Add_Click({ Invoke-UiTask 'ذخیره چیدمان PC' @('اعتبارسنجی دستگاه‌ها','تأیید ورودی DP','ذخیره فایل چیدمان','ثبت وضعیت نهایی') { Set-WorkflowStep 1 'اعتبارسنجی دستگاه‌ها' 'هر دو مانیتور و شناسه فیزیکی آن‌ها بررسی می‌شوند.'; Save-DeviceSelections; Set-WorkflowStep 2 'تأیید ورودی DP' 'تصویر واقعی دسکتاپ PC باید روی نمایشگر ورودی تأیید شود.'; Save-PCLayout -Force; Set-WorkflowStep 4 'ثبت وضعیت نهایی' 'چیدمان مانیتورها و موقعیت پنجره‌ها ذخیره می‌شوند.'; $null = Save-PCWindowLayout; Update-ToolState } })
 $script:BtnInstallTool.Add_Click({ Invoke-UiTask 'آماده‌سازی ابزار نمایشگر ویندوز' @('بررسی نسخه ابزار','دریافت از NirSoft در صورت نیاز','اعتبارسنجی SHA-256 و نصب') { Set-WorkflowStep 1 'بررسی نسخه ابزار' 'نسخه فعلی MultiMonitorTool بررسی می‌شود.'; $null = Install-MultiMonitorTool; Set-WorkflowStep 2 'اعتبارسنجی SHA-256' 'فایل دریافت‌شده با هش پین‌شده مقایسه می‌شود.'; Set-WorkflowStep 3 'ثبت و آماده‌سازی' 'مسیر ابزار و وضعیت وابستگی به‌روزرسانی می‌شود.'; Update-ToolState; Write-AppLog 'Windows display-layout helper installation completed.' } })
 $script:BtnAutoStart.Add_Click({ Invoke-UiTask 'تنظیم اجرای خودکار Windows' @('بررسی وضعیت فعلی','اعمال تنظیم کاربر','اعتبارسنجی Shortcut') { Set-WorkflowStep 1 'بررسی وضعیت فعلی' 'Shortcut اجرای خودکار کاربر جاری بررسی می‌شود.'; $enabled = -not (Test-AutoStartEnabled); Set-WorkflowStep 2 'اعمال تنظیم کاربر' 'اجرای خودکار همراه Windows تغییر می‌کند.'; Set-AutoStartWithWindows $enabled; Set-WorkflowStep 3 'اعتبارسنجی Shortcut' 'مسیر لانچر و حالت شروع در System Tray بررسی می‌شود.'; Write-AppLog ('Automatic startup ' + $(if ($enabled) { 'enabled' } else { 'disabled' }) + ' by user.') } })
+$script:BtnAutomationSettings.Add_Click({ Show-PCDisplaySwitchAutomationSettings })
 $script:ChkStrictSecondScreenOnly.IsChecked = [bool]$script:Settings.StrictSecondScreenOnly
 $script:ChkStrictSecondScreenOnly.Add_Click({
     if ($script:WorkflowActive -or $script:SwitchInProgress) {
@@ -4835,6 +4821,7 @@ $null = Set-LocalImage 'HeroLogoImage' 'logo-symbol.png'
 $Window.Add_StateChanged({ if ($Window.WindowState -eq [System.Windows.WindowState]::Minimized) { $Window.Hide() } })
 $Window.Add_Closing({
     try { Stop-PS5WindowPlacementWatcher } catch { }
+    try { Stop-PCDisplaySwitchAutomation } catch { Write-AppLog ('Automation cleanup warning: ' + $_.Exception.Message) }
     try {
         foreach ($hotKeyId in $script:RegisteredHotKeys) { [void][PCDisplaySwitchNative.Native]::UnregisterApplicationHotKey($script:HotKeyHandle, $hotKeyId) }
         if ($script:HotKeySource -and $script:HotKeyHook) { $script:HotKeySource.RemoveHook($script:HotKeyHook) }
@@ -4919,6 +4906,8 @@ $Window.Add_ContentRendered({
     catch { Write-AppLog ('Post-render bidi normalization warning: ' + $_.Exception.Message) }
     try { Initialize-GlobalHotkeys }
     catch { Write-AppLog ('Global hotkey initialization failed: ' + $_.Exception.Message) }
+    try { Initialize-PCDisplaySwitchAutomation }
+    catch { Write-AppLog ('Automation initialization warning: ' + $_.Exception.Message) }
 
     # Font acquisition starts immediately after the first visible frame and never blocks the UI.
     try { Start-DastkhatFontDownloadAsync }

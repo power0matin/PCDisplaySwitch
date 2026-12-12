@@ -67,3 +67,16 @@ Fill `qa/hardware-results.template.json` (copy it, set each `status` to PASS or 
 - Switching away from the PC input can make Windows detach the display; this is why Safe mode, snapshots and recovery exist. Behaviour with NVIDIA/AMD/Intel colour, HDR or VRR settings has not been validated.
 - Windows 10/11 x64 and Windows PowerShell 5.1 are the only targets. Windows on ARM, Windows Server, Constrained Language Mode and AppLocker/WDAC-managed machines are untested.
 - The installed folder is protected by your user's NTFS permissions only; the launcher verifies its cached runtime, not the installed copy.
+
+
+## 6. Advanced automation acceptance
+
+- [ ] Change both hotkeys, restart the application, and verify persistence.
+- [ ] Configure duplicate hotkeys and verify validation rejects them.
+- [ ] Reserve a hotkey in another application and verify no half-registered pair remains.
+- [ ] Verify lifecycle switching is inactive by default.
+- [ ] Enable Sleep/Shutdown switching for each target; verify the physical input manually and confirm Windows topology is unchanged.
+- [ ] Verify API binds only to 127.0.0.1 and rejects missing or invalid Bearer tokens.
+- [ ] Verify status, PC and Console endpoints, queue saturation, port conflicts and shutdown cleanup.
+- [ ] Disconnect the saved secondary monitor and verify window recovery falls back to the current primary display without changing resolution or refresh rate.
+- [ ] Confirm the API token is absent from application logs and diagnostic exports.

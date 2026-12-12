@@ -71,6 +71,20 @@ try {
     [void][System.Management.Automation.Language.Parser]::ParseFile($MainScript, [ref]$tokens, [ref]$parseErrors)
     $parseDetails = @($parseErrors | ForEach-Object { 'line {0}, column {1}: {2}' -f $_.Extent.StartLineNumber, $_.Extent.StartColumnNumber, $_.Message }) -join '; '
     Assert-Test ($parseErrors.Count -eq 0) 'PowerShell parser' $parseDetails
+    $automationPath = Join-Path $Root 'PCDisplaySwitch.Automation.ps1'
+    Assert-Test (Test-Path -LiteralPath $automationPath -PathType Leaf) 'Automation module is packaged'
+    if (Test-Path -LiteralPath $automationPath -PathType Leaf) {
+        $automationSource = Get-Content -LiteralPath $automationPath -Raw -Encoding UTF8
+        $automationTokens = $null; $automationErrors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseFile($automationPath, [ref]$automationTokens, [ref]$automationErrors)
+        Assert-Test ($automationErrors.Count -eq 0) 'Automation module PowerShell parser' (($automationErrors | ForEach-Object Message) -join '; ')
+        Assert-Test ($automationSource -match 'ConvertTo-PCDSHotkeySpec' -and $automationSource -match 'Register-ConfiguredGlobalHotkeys') 'Configurable global hotkeys are implemented'
+        Assert-Test ($automationSource -match 'SystemEvents.*PowerModeChanged' -and $automationSource -match 'SystemEvents.*SessionEnding' -and $automationSource -match 'LifecycleSwitchEnabled') 'Power-transition switching is opt-in'
+        Assert-Test ($automationSource -match 'HttpListener' -and $automationSource -match '127.0.0.1' -and $automationSource -match 'Authorization' -and $automationSource -match 'ConcurrentQueue') 'Local API is loopback-only, authenticated and queue-based'
+        Assert-Test ($automationSource -match '/api/status' -and $automationSource -match '/api/switch/pc' -and $automationSource -match '/api/switch/console') 'Local API exposes status and switch endpoints'
+    }
+    Assert-Test ($source -match 'PCDisplaySwitch.Automation.ps1' -and $source -match 'BtnAutomationSettings') 'Advanced automation module is loaded and reachable from Setup UI'
+    Assert-Test ($source -match 'window layout contains more than 250' -and $source -match 'Saved monitor unavailable') 'Workspace restore validates snapshots and falls back when a saved monitor is disconnected'
 
     $source = [System.IO.File]::ReadAllText($MainScript, [System.Text.Encoding]::UTF8)
     Assert-Test ($source -match 'device-bound visual calibration' -and $source -match 'Test-InputVisualConfirmation \$Mode \$DeviceId') 'Saved input confirmation is bound to the exact ASUS identity and selected VCP code'
@@ -494,7 +508,7 @@ try {
             Assert-Test $false ($supportScript + ' exists')
         }
     }
-    foreach ($requiredFile in @('README.md','README_FA.md','CHANGELOG.md','TEST_REPORT.md','THIRD_PARTY_NOTICES.md','OFL.txt','LICENSE','ARTWORK-RIGHTS.md','Run-PCDisplaySwitch.vbs','Run-PCDisplaySwitch.cmd','Recover-PC-Display.ps1','Diagnose-PCDisplaySwitch-DDC.ps1','Install-PCDisplaySwitch.ps1','Install.cmd','Uninstall-PCDisplaySwitch.ps1','Uninstall.cmd','PRIVACY.md','SECURITY.md','LICENSE-STATUS.md','RELEASE_NOTES_FA.md','UPGRADE_NOTES_FA.md','BUILD_MANIFEST.json','QA_STATIC_RESULTS.json')) {
+    foreach ($requiredFile in @('README.md','README_FA.md','CHANGELOG.md','PCDisplaySwitch.Automation.ps1','TEST_REPORT.md','THIRD_PARTY_NOTICES.md','OFL.txt','LICENSE','ARTWORK-RIGHTS.md','Run-PCDisplaySwitch.vbs','Run-PCDisplaySwitch.cmd','Recover-PC-Display.ps1','Diagnose-PCDisplaySwitch-DDC.ps1','Install-PCDisplaySwitch.ps1','Install.cmd','Uninstall-PCDisplaySwitch.ps1','Uninstall.cmd','PRIVACY.md','SECURITY.md','LICENSE-STATUS.md','RELEASE_NOTES_FA.md','UPGRADE_NOTES_FA.md','BUILD_MANIFEST.json','QA_STATIC_RESULTS.json')) {
         Assert-Test (Test-Path -LiteralPath (Join-Path $Root $requiredFile) -PathType Leaf) ('Package file: ' + $requiredFile)
     }
 
