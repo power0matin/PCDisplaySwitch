@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Add configurable, validated global PC/Console hotkeys with conflict rollback.
-- Add opt-in input-source switching on Windows suspend and session ending; it sends only calibrated VCP 0x60 commands and does not change Windows display topology or claim visual confirmation.
+- Add opt-in input-source switching on Windows suspend and confirmed power-off; classify System event 1074 and skip logoff, restart and unclassified shutdowns. It sends only calibrated VCP 0x60 commands and does not change Windows display topology or claim visual confirmation.
 - Add an opt-in loopback-only HTTP automation API with Bearer authentication, bounded command queue, status endpoint and orderly shutdown.
 - Add an advanced automation settings dialog and harden saved workspace restoration with snapshot bounds checks and fallback to the current primary display when a saved monitor is unavailable.
 

@@ -80,6 +80,7 @@ try {
         Assert-Test ($automationErrors.Count -eq 0) 'Automation module PowerShell parser' (($automationErrors | ForEach-Object Message) -join '; ')
         Assert-Test ($automationSource -match 'ConvertTo-PCDSHotkeySpec' -and $automationSource -match 'Register-ConfiguredGlobalHotkeys') 'Configurable global hotkeys are implemented'
         Assert-Test ($automationSource -match 'add_PowerModeChanged' -and $automationSource -match 'add_SessionEnding' -and $automationSource -match 'LifecycleSwitchEnabled') 'Power-transition switching is opt-in'
+        Assert-Test ($automationSource -match 'Get-WinEvent' -and $automationSource -match 'EventID=1074' -and $automationSource -match 'SessionEndReasons.*Logoff' -and $automationSource -match 'ShutdownBlockReasonCreate') 'Shutdown switching skips logoff/restart and waits for a confirmed power-off event'
         Assert-Test ($automationSource -match 'TcpListener' -and $automationSource -match '127.0.0.1' -and $automationSource -match 'Authorization' -and $automationSource -match 'ConcurrentQueue') 'Local API is loopback-only, authenticated and queue-based'
         Assert-Test ($automationSource -match '/api/status' -and $automationSource -match '/api/switch/pc' -and $automationSource -match '/api/switch/console') 'Local API exposes status and switch endpoints'
     }

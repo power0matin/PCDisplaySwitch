@@ -76,6 +76,7 @@ Fill `qa/hardware-results.template.json` (copy it, set each `status` to PASS or 
 - [ ] Reserve a hotkey in another application and verify no half-registered pair remains.
 - [ ] Verify lifecycle switching is inactive by default.
 - [ ] Enable Sleep/Shutdown switching for each target; verify the physical input manually and confirm Windows topology is unchanged.
+- [ ] Verify user logoff and restart do not trigger a switch; verify a confirmed power-off event 1074 does. Verify the app skips the shutdown action if event 1074 cannot be read or classified.
 - [ ] Verify API binds only to 127.0.0.1 and rejects missing or invalid Bearer tokens.
 - [ ] Verify status, PC and Console endpoints, queue saturation, port conflicts and shutdown cleanup.
 - [ ] Disconnect the saved secondary monitor and verify window recovery falls back to the current primary display without changing resolution or refresh rate.

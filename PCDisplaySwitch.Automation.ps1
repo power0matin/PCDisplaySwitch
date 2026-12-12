@@ -87,26 +87,95 @@ function Register-ConfiguredGlobalHotkeys {
     Write-AppLog ('Configured hotkeys active: PC='+$pc.Canonical+'; Console='+$console.Canonical+'.')
 }
 
-function Invoke-PCDSLifecycleInputSwitch([string]$Reason){
-    if(-not [bool]$script:Settings.LifecycleSwitchEnabled -or $script:SwitchInProgress -or $script:WorkflowActive){return}
-    $target=[string]$script:Settings.LifecycleTarget
-    if($target -notin @('PC','PS5')){return}
-    $action=[Action]{
-        try{
-            if($script:SwitchInProgress -or $script:WorkflowActive){return}
-            $display=Find-SelectedDisplay $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
-            if(-not $display -or -not $display.AttachedToDesktop){Write-AppLog 'Power-transition input change skipped: input display is not attached.';return}
-            $value=if($target -eq 'PC'){Convert-InputCodeToValue ([string]$script:Settings.DisplayPortInputValue)}else{Convert-InputCodeToValue ([string]$script:Settings.HdmiInputValue)}
-            $null=Set-MonitorInputSource ([string]$display.DeviceId) ([string]$display.GdiName) $value
-            Write-AppLog ('Power-transition VCP 0x60 command sent; target='+$target+'; event='+$Reason+'. No topology change or visual confirmation was performed.')
-        }catch{Write-AppLog ('Power-transition input command failed: '+$_.Exception.Message)}
+function Get-PCDSShutdownEventKind {
+    $uptimeMs = 0
+    if ($script:LifecycleStartedAt) { $uptimeMs = [Math]::Max(0, ((Get-Date) - $script:LifecycleStartedAt).TotalMilliseconds) }
+    $windowMs = [Math]::Max(5000, [Math]::Min(600000, $uptimeMs))
+    $filter = '*[System[(EventID=1074) and TimeCreated[timediff(@SystemTime) <= ' + [int64]$windowMs + ']]]'
+    $started = [System.Diagnostics.Stopwatch]::StartNew()
+    do {
+        try {
+            $event = Get-WinEvent -LogName System -FilterXPath $filter -MaxEvents 1 -ErrorAction Stop
+            if ($event) {
+                $xml = [xml]$event.ToXml()
+                $node = $xml.SelectSingleNode("//*[local-name()='Data' and @Name='param5']")
+                $kind = if ($node) { [System.Net.WebUtility]::HtmlDecode([string]$node.InnerText) } else { '' }
+                if ($kind -match '(?i)restart|reboot') { return 'Restart' }
+                if ($kind -match '(?i)power off|shutdown|power down|turn off') { return 'PowerOff' }
+            }
+        } catch { }
+        if ($started.Elapsed.TotalSeconds -ge 3) { break }
+        Start-Sleep -Milliseconds 200
+    } while ($true)
+    return 'Unknown'
+}
+
+function Invoke-PCDSLifecycleInputSwitch([string]$Reason, $SessionEventArgs = $null) {
+    if (-not [bool]$script:Settings.LifecycleSwitchEnabled -or $script:SwitchInProgress -or $script:WorkflowActive) { return }
+    if ($Reason -eq 'ShutdownOrLogoff') {
+        if ($SessionEventArgs -and $SessionEventArgs.Reason -eq [Microsoft.Win32.SessionEndReasons]::Logoff) {
+            Write-AppLog 'Power-transition input switch skipped: this is a user logoff, not a system shutdown.'
+            return
+        }
+        $shutdownKind = Get-PCDSShutdownEventKind
+        Write-AppLog ('Windows shutdown classification: ' + $shutdownKind + '.')
+        if ($shutdownKind -ne 'PowerOff') {
+            Write-AppLog 'Power-transition input switch skipped because shutdown was identified as a restart or could not be safely classified.'
+            return
+        }
     }
-    try{if($Window.Dispatcher -and -not $Window.Dispatcher.HasShutdownStarted){$Window.Dispatcher.Invoke($action,[System.Windows.Threading.DispatcherPriority]::Send,[TimeSpan]::FromSeconds(3))|Out-Null}}catch{Write-AppLog ('Power-transition handler timed out: '+$_.Exception.Message)}
+    $target = [string]$script:Settings.LifecycleTarget
+    if ($target -notin @('PC','PS5')) { return }
+    $action = [Action]{
+        $shutdownBlockCreated = $false
+        try {
+            if ($script:SwitchInProgress -or $script:WorkflowActive) { return }
+            if ($Reason -eq 'ShutdownOrLogoff' -and $script:HotKeyHandle -ne [IntPtr]::Zero) {
+                $shutdownBlockCreated = [PCDisplaySwitchPower.Native]::ShutdownBlockReasonCreate($script:HotKeyHandle,'PCDisplaySwitch is switching the monitor input before Windows shutdown.')
+            }
+            $display = Find-SelectedDisplay $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
+            if (-not $display -or -not $display.AttachedToDesktop) {
+                Write-AppLog 'Power-transition input change skipped: input display is not attached.'
+                return
+            }
+            $value = if ($target -eq 'PC') { Convert-InputCodeToValue ([string]$script:Settings.DisplayPortInputValue) } else { Convert-InputCodeToValue ([string]$script:Settings.HdmiInputValue) }
+            $null = Set-MonitorInputSource ([string]$display.DeviceId) ([string]$display.GdiName) $value
+            Write-AppLog ('Power-transition VCP 0x60 command sent; target=' + $target + '; event=' + $Reason + '. No topology change or visual confirmation was performed.')
+        } catch {
+            Write-AppLog ('Power-transition input command failed: ' + $_.Exception.Message)
+        } finally {
+            if ($shutdownBlockCreated) { try { [void][PCDisplaySwitchPower.Native]::ShutdownBlockReasonDestroy($script:HotKeyHandle) } catch { } }
+        }
+    }
+    try {
+        if ($Window.Dispatcher -and -not $Window.Dispatcher.HasShutdownStarted) {
+            $Window.Dispatcher.Invoke($action,[System.Windows.Threading.DispatcherPriority]::Send,[TimeSpan]::FromSeconds(5)) | Out-Null
+        }
+    } catch { Write-AppLog ('Power-transition handler timed out: ' + $_.Exception.Message) }
 }
 function Initialize-PCDSLifecycleHooks {
     if($script:LifecycleHooksInitialized){return}
+    if (-not ('PCDisplaySwitchPower.Native' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace PCDisplaySwitchPower {
+    public static class Native {
+        [DllImport("kernel32.dll", SetLastError=true)]
+        public static extern bool SetProcessShutdownParameters(uint level, uint flags);
+        [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        public static extern bool ShutdownBlockReasonCreate(IntPtr hwnd, string reason);
+        [DllImport("user32.dll", SetLastError=true)]
+        public static extern bool ShutdownBlockReasonDestroy(IntPtr hwnd);
+    }
+}
+'@ -ErrorAction Stop
+    }
+    $script:LifecycleStartedAt = Get-Date
+    try { [void][PCDisplaySwitchPower.Native]::SetProcessShutdownParameters(0x100,0) }
+    catch { Write-AppLog ('Could not set shutdown notification priority: ' + $_.Exception.Message) }
     $script:PowerModeHandler=[Microsoft.Win32.PowerModeChangedEventHandler]{param($sender,$e) if($e.Mode -eq [Microsoft.Win32.PowerModes]::Suspend){Invoke-PCDSLifecycleInputSwitch 'Sleep'}}
-    $script:SessionEndingHandler=[Microsoft.Win32.SessionEndingEventHandler]{param($sender,$e) Invoke-PCDSLifecycleInputSwitch 'ShutdownOrLogoff'}
+    $script:SessionEndingHandler=[Microsoft.Win32.SessionEndingEventHandler]{param($sender,$e) Invoke-PCDSLifecycleInputSwitch 'ShutdownOrLogoff' $e}
     [Microsoft.Win32.SystemEvents]::add_PowerModeChanged($script:PowerModeHandler)
     [Microsoft.Win32.SystemEvents]::add_SessionEnding($script:SessionEndingHandler)
     $script:LifecycleHooksInitialized=$true

@@ -57,7 +57,7 @@ PlayStation is a trademark of Sony Interactive Entertainment. PCDisplaySwitch is
 
 The Setup page includes optional advanced settings:
 - Custom global PC and Console hotkeys.
-- Optional VCP 0x60 input command on Windows suspend and session ending. It does not change Windows topology or claim visual confirmation.
+- Optional VCP 0x60 input command on Windows suspend and confirmed power-off. Logoff, restart and unclassified shutdowns are skipped using System event 1074. It does not change Windows topology or claim visual confirmation.
 - Optional local HTTP API, disabled by default and bound only to `127.0.0.1`, protected by a Bearer token.
 
 Endpoints: `GET /api/status`, `POST /api/switch/pc`, and `POST /api/switch/console`. A `202 Accepted` response means the command was queued, not completed. Keep the token out of source control and logs. The API has no CORS support and is not a security boundary against other processes running as the same Windows user.
