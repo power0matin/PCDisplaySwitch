@@ -62,12 +62,12 @@ function Register-ConfiguredGlobalHotkeys {
         }
         $script:HotKeySource.AddHook($script:HotKeyHook)
     }
-    $oldPc = $script:ActivePcHotkeySpec
-    $oldConsole = $script:ActiveConsoleHotkeySpec
-    Unregister-ConfiguredGlobalHotkeys
     $pc=ConvertTo-PCDSHotkeySpec ([string]$script:Settings.PcHotkey)
     $console=ConvertTo-PCDSHotkeySpec ([string]$script:Settings.ConsoleHotkey)
     if($pc.Canonical -eq $console.Canonical){throw 'PC and Console hotkeys must be different.'}
+    $oldPc = $script:ActivePcHotkeySpec
+    $oldConsole = $script:ActiveConsoleHotkeySpec
+    Unregister-ConfiguredGlobalHotkeys
     $a=[PCDisplaySwitchNative.Native]::RegisterApplicationHotKey($script:HotKeyHandle,0x5101,$pc.Modifiers,$pc.VirtualKey)
     $b=[PCDisplaySwitchNative.Native]::RegisterApplicationHotKey($script:HotKeyHandle,0x5102,$console.Modifiers,$console.VirtualKey)
     if($a){$script:RegisteredHotKeys.Add(0x5101)}
@@ -187,7 +187,16 @@ function Show-PCDisplaySwitchAutomationSettings {
     $port=New-Object System.Windows.Controls.TextBox;$port.Text=[string]$script:Settings.LocalApiPort;$port.FlowDirection='LeftToRight'
     $token=New-Object System.Windows.Controls.TextBox;$token.Text=[string]$script:Settings.LocalApiToken;$token.IsReadOnly=$true;$token.FlowDirection='LeftToRight'
     $newToken=New-Object System.Windows.Controls.Button;Set-UiContentText $newToken 'تولید توکن جدید';$newToken.Add_Click({$b=[byte[]]::new(32);$r=[Security.Cryptography.RandomNumberGenerator]::Create();try{$r.GetBytes($b)}finally{$r.Dispose()};$token.Text=[Convert]::ToBase64String($b).TrimEnd('=').Replace('+','-').Replace('/','_')}.GetNewClosure())
-    foreach($pair in @(@('میانبر PC',$pc),@('میانبر Console',$console),@('هنگام رویداد Power',$life),@('ورودی مقصد',$target),@('Local API',$api),@('پورت API',$port),@('توکن Bearer',$token))){$l=New-Object System.Windows.Controls.TextBlock;Set-UiTextBlockText $l $pair[0];$l.Margin=[System.Windows.Thickness]::new(0,7,0,4);[void]$p.Children.Add($l);[void]$p.Children.Add($pair[1])}
+    $fields=@(
+      [pscustomobject]@{Label='میانبر PC';Control=$pc},
+      [pscustomobject]@{Label='میانبر Console';Control=$console},
+      [pscustomobject]@{Label='هنگام رویداد Power';Control=$life},
+      [pscustomobject]@{Label='ورودی مقصد';Control=$target},
+      [pscustomobject]@{Label='Local API';Control=$api},
+      [pscustomobject]@{Label='پورت API';Control=$port},
+      [pscustomobject]@{Label='توکن Bearer';Control=$token}
+    )
+    foreach($field in $fields){$l=New-Object System.Windows.Controls.TextBlock;Set-UiTextBlockText $l $field.Label;$l.Margin=[System.Windows.Thickness]::new(0,7,0,4);[void]$p.Children.Add($l);[void]$p.Children.Add($field.Control)}
     [void]$p.Children.Add($newToken)
     $hint=New-Object System.Windows.Controls.TextBlock;Set-UiTextBlockText $hint 'API فقط روی 127.0.0.1 گوش می‌دهد. فرمان Sleep/Shutdown فقط VCP 0x60 را می‌فرستد؛ تغییر توپولوژی و تأیید تصویری انجام نمی‌شود. توکن را محرمانه نگه دار.';$hint.TextWrapping='Wrap';$hint.Margin=[System.Windows.Thickness]::new(0,10,0,10);[void]$p.Children.Add($hint)
     $save=New-Object System.Windows.Controls.Button;Set-UiContentText $save 'ذخیره';$save.Padding=[System.Windows.Thickness]::new(14,8,14,8)

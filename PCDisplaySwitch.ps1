@@ -2519,10 +2519,11 @@ function Restore-PCWindowLayout {
             $restoreMonitorName = [string]$windowPlacement.MonitorDeviceName
             $monitorExists = $availableDisplays | Where-Object { [string]$_.GdiName -ieq $restoreMonitorName } | Select-Object -First 1
             $restoreX = [int]$windowPlacement.X; $restoreY = [int]$windowPlacement.Y
+            $restoreWidth = [int]$windowPlacement.Width; $restoreHeight = [int]$windowPlacement.Height
             if (-not $monitorExists -and $primaryDisplay) {
                 $restoreMonitorName = [string]$primaryDisplay.GdiName
                 $screen = [System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.DeviceName -ieq $restoreMonitorName } | Select-Object -First 1
-                if ($screen) { $bounds = $screen.WorkingArea; $restoreX = [Math]::Max($bounds.Left,[Math]::Min($restoreX,$bounds.Right-[Math]::Min([int]$windowPlacement.Width,$bounds.Width))); $restoreY = [Math]::Max($bounds.Top,[Math]::Min($restoreY,$bounds.Bottom-[Math]::Min([int]$windowPlacement.Height,$bounds.Height))) }
+                if ($screen) { $bounds = $screen.WorkingArea; $restoreWidth = [Math]::Min($restoreWidth,$bounds.Width); $restoreHeight = [Math]::Min($restoreHeight,$bounds.Height); $restoreX = [Math]::Max($bounds.Left,[Math]::Min($restoreX,$bounds.Right-$restoreWidth)); $restoreY = [Math]::Max($bounds.Top,[Math]::Min($restoreY,$bounds.Bottom-$restoreHeight)) }
                 Write-AppLog ('Saved monitor unavailable; restoring window on current primary display: ' + $restoreMonitorName)
             }
             $success = [PCDisplaySwitchNative.Native]::RestoreUserWindowPlacement(
@@ -2534,8 +2535,8 @@ function Restore-PCWindowLayout {
                 $restoreMonitorName,
                 $restoreX,
                 $restoreY,
-                [int]$windowPlacement.Width,
-                [int]$windowPlacement.Height,
+                $restoreWidth,
+                $restoreHeight,
                 [int]$windowPlacement.ShowCommand,
                 [int]$windowPlacement.Flags
             )
