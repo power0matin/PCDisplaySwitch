@@ -1,7 +1,7 @@
 name: build
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   push:
@@ -12,6 +12,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - name: Install Mono
@@ -42,8 +44,20 @@ jobs:
           name: PCDisplaySwitch-build
           path: dist/*
 
-      - name: Publish v1.0.5 Preview release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'chore(release): prepare v1.0.5-preview')
+  release:
+    name: Publish v1.0.5 Preview release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'chore(release): prepare v1.0.5-preview')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: PCDisplaySwitch-build
+          path: dist
+      - name: Publish GitHub Pre-release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.5
