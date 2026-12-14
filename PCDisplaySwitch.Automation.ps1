@@ -209,10 +209,28 @@ namespace PCDisplaySwitchPower {
         }
         // True when the UI thread finished the callback within the timeout.
         public bool Raise(string kind, object args) {
-            using (var done = new ManualResetEventSlim(false)) {
-                _context.Post(delegate(object state) { try { _callback(kind, args); } catch { } finally { done.Set(); } }, null);
-                return done.Wait(_timeoutMs);
+            // The dispatcher may not run a queued callback before the timeout. Do not dispose
+            // a signal that the queued delegate could still touch, and discard work that timed out
+            // before it started.
+            int state = 0; // 0=queued, 1=running, 2=completed, 3=cancelled before start
+            var done = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            try {
+                _context.Post(delegate(object ignored) {
+                    if (Interlocked.CompareExchange(ref state, 1, 0) != 0) return;
+                    try { _callback(kind, args); }
+                    catch { }
+                    finally {
+                        Interlocked.Exchange(ref state, 2);
+                        done.TrySetResult(true);
+                    }
+                }, null);
+            } catch {
+                Interlocked.CompareExchange(ref state, 3, 0);
+                return false;
             }
+            if (done.Task.Wait(_timeoutMs)) return true;
+            Interlocked.CompareExchange(ref state, 3, 0);
+            return false;
         }
         public void OnPower(object sender, EventArgs e) { Raise("Power", e); }
         public void OnSessionEnding(object sender, EventArgs e) { Raise("SessionEnding", e); }

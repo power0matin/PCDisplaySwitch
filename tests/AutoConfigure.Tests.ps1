@@ -94,7 +94,7 @@ $script:ThrowOn = $null
 Reset-State; $null = Set-InputConfirmationFromReadback 'DP' $D1 (Exact 0x0F)
 $script:Plan = @{ '0x11' = { Exact 0x11 }; '0x0F' = { Mismatch 0x05 } }
 $r = Invoke-AutoHdmiVerification
-Assert-That (-not $r.Restored -and (($script:Sent | Where-Object { $_ -eq '0x0F' }).Count -eq 2)) 'Unverified return to DP is retried once and reported as not restored'
+Assert-That (-not $r.Restored -and -not $r.Confirmed -and -not $script:Settings.InputMappingReviewed -and (($script:Sent | Where-Object { $_ -eq '0x0F' }).Count -eq 2)) 'Unverified return to DP is retried once, reported as not restored, and must not confirm HDMI or the input map'
 
 Reset-State
 $script:Plan = @{ '0x11' = { Exact 0x11 }; '0x0F' = { Exact 0x0F } }

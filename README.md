@@ -2,7 +2,7 @@
 
 Windows tool that switches a monitor between a **PC** (DisplayPort) and a **game console** (HDMI) with one click. It changes the monitor's input over DDC/CI and restores the Windows display layout: both monitors active, the first monitor as the Windows primary display, and the previous window positions.
 
-The user interface is in Persian (فارسی). Full documentation: [`README_FA.md`](README_FA.md).
+The user interface is available in Persian (فارسی) and English. Other language choices remain disabled until translations are included. Full documentation: [`README_FA.md`](README_FA.md).
 
 > **Status: Preview / GitHub pre-release.** Windows PowerShell 5.1 runtime validation and physical hardware validation are not complete. The executable is not Authenticode-signed, and ControlMyMonitor does not have an independently verified SHA-256 pin. See [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) and [`WINDOWS_VALIDATION.md`](WINDOWS_VALIDATION.md).
 

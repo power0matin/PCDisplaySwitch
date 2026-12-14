@@ -71,6 +71,9 @@ $r = Resolve-PCDSDisplay $twins 'Twin Model' 'MONITOR\SAME\{g}\0001'
 Assert-That ($r.Match -eq 'Ambiguous' -and -not $r.Display) 'Resolver: two identical models with a changed ID are ambiguous, not guessed'
 Assert-That ((Resolve-PCDSDisplay $items 'Mon[itor' $M2 $M2).Match -ne 'DeviceId') 'Resolver: excluded device is never returned'
 Assert-That ((Resolve-PCDSDisplay $items 'Mon*' '').Match -eq 'None') 'Resolver: wildcard characters in a saved name are not treated as patterns'
+$similar = @((New-Disp 'MONITOR\OTHER\{g}\0001' 'Monitor One Plus' 'D3' $true $true))
+$r = Resolve-PCDSDisplay $similar 'Monitor One' ''
+Assert-That ($r.Match -eq 'None' -and -not $r.Display) 'Resolver: a longer similar model name is not accepted as an exact identity match'
 
 # ---- reconciler scenarios (real Invoke-PrimaryReconcile / Enable-FirstMonitorPrimary) ----
 Reset-Settings

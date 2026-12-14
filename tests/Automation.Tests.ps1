@@ -78,8 +78,14 @@ public static class ForeignRaiser {
     Assert-That ([ForeignRaiser]::Result) 'Bridge reports completion within the timeout'
     Assert-That ($script:seen.Count -eq 1 -and $script:seen[0] -eq ('Power@' + $uiThread)) 'Callback executed on the UI/runspace thread, not the foreign thread'
     Assert-That ([ForeignRaiser]::ThreadId -ne $uiThread) 'Event was raised from a different thread than the UI thread'
-    $timedOut = (New-Object PCDisplaySwitchPower.UiBridge -ArgumentList $pump, $callback, 100).Raise('Power', $null)
+    $script:lateSeen = 0
+    $lateCallback = [Action[string, object]] { param($kind, $e) $script:lateSeen++ }
+    $shortBridge = New-Object PCDisplaySwitchPower.UiBridge -ArgumentList $pump, $lateCallback, 100
+    $timedOut = $shortBridge.Raise('Power', $null)
     Assert-That (-not $timedOut) 'Bridge times out instead of hanging when the UI thread is unavailable'
+    $lateAction = $pump.Take(0)
+    if ($lateAction) { $lateAction.Invoke() }
+    Assert-That ($script:lateSeen -eq 0) 'A callback still queued after timeout is discarded and cannot run late'
 }
 
 if ($failures.Count -gt 0) { Write-Host "FAILED: $($failures.Count)"; exit 1 }

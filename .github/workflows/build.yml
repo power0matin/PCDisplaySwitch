@@ -15,6 +15,21 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mono-devel libmono-system-windows-forms4.0-cil libmono-system-io-compression4.0-cil libmono-system-drawing4.0-cil
+      - name: Run hardware-independent PowerShell regressions
+        run: |
+          set -euo pipefail
+          for test in \
+            tests/Automation.Tests.ps1 \
+            tests/AutoConfigure.Tests.ps1 \
+            tests/LanguageState.Tests.ps1 \
+            tests/PrimaryMonitor.Tests.ps1 \
+            tests/RuntimeCatalog.Tests.ps1
+          do
+            echo "::group::$test"
+            pwsh -NoLogo -NoProfile -File "$test"
+            echo "::endgroup::"
+          done
+          python3 tests/test_l10n.py
       - name: Build and run static checks
         env:
           PCDS_OUT: ${{ github.workspace }}/dist

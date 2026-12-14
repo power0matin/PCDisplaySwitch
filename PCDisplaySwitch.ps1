@@ -2786,7 +2786,7 @@ function Get-AutoRoleAssignment($Items, [string[]]$InputCapableIds = @()) {
 function Resolve-PCDSDisplay($Items, [string]$FriendlyName, [string]$DeviceId, [string]$ExcludeDeviceId = '') {
     # Pure resolver (no Windows calls). Returns Display plus how it was matched:
     #   DeviceId  - exact physical Monitor ID (preferred; attached entry wins)
-    #   Name      - the saved model name matches exactly one display (device ID changed after reconnect)
+    #   Name      - the saved model name matches exactly one display by case-insensitive exact name (device ID changed after reconnect)
     #   Ambiguous - several displays match the saved model name; never guess between them
     #   None      - nothing matches
     $pool = @($Items | Where-Object { $_ -and (-not $ExcludeDeviceId -or -not $_.DeviceId -or -not ([string]$_.DeviceId).Equals($ExcludeDeviceId, [StringComparison]::OrdinalIgnoreCase)) })
@@ -2798,7 +2798,7 @@ function Resolve-PCDSDisplay($Items, [string]$FriendlyName, [string]$DeviceId, [
         }
     }
     if (-not [string]::IsNullOrWhiteSpace($FriendlyName)) {
-        $byName = @($pool | Where-Object { $_.FriendlyName -and ([string]$_.FriendlyName).IndexOf($FriendlyName, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
+        $byName = @($pool | Where-Object { $_.FriendlyName -and ([string]$_.FriendlyName).Equals($FriendlyName, [StringComparison]::OrdinalIgnoreCase) })
         if ($byName.Count -eq 1) { return [pscustomobject]@{ Display = $byName[0]; Match = 'Name' } }
         if ($byName.Count -gt 1) { return [pscustomobject]@{ Display = $null; Match = 'Ambiguous' } }
     }
@@ -4062,6 +4062,12 @@ function Invoke-AutoHdmiVerification {
                 $result.Restored = [bool]$back.Verified
             } catch { Write-AppLog ('Automatic HDMI test: return to DisplayPort attempt ' + $attempt + ' failed: ' + $_.Exception.Message) }
         }
+    }
+    if (-not $result.Restored) {
+        $restoreMessage = 'the monitor did not return to DisplayPort; HDMI confirmation was withheld'
+        if ($result.Detail) { $result.Detail += ' ' + $restoreMessage } else { $result.Detail = $restoreMessage }
+        Write-AppLog ('Automatic HDMI test: ' + $restoreMessage)
+        return $result
     }
     if ($hdmiReadback -and (Set-InputConfirmationFromReadback 'HDMI' $asus.DeviceId $hdmiReadback)) { $result.Confirmed = $true }
     elseif (-not $result.Detail) { $result.Detail = 'the monitor did not report the HDMI value through DDC/CI' }
