@@ -4307,7 +4307,8 @@ function Set-UiTheme([string]$Theme, [switch]$NoSave) {
         $color = [System.Windows.Media.ColorConverter]::ConvertFromString($palette[$key])
         $Window.Resources[$key] = [System.Windows.Media.SolidColorBrush]::new($color)
     }
-    if ($script:ThemeButton) { $script:ThemeButton.Content = if ($isLight) { [string][char]0xE708 } else { [string][char]0xE706 } }
+    if ($script:ThemeSunIcon) { $script:ThemeSunIcon.Visibility = if ($isLight) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible } }
+    if ($script:ThemeMoonIcon) { $script:ThemeMoonIcon.Visibility = if ($isLight) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed } }
     $script:Settings.UiTheme = if ($isLight) { 'Light' } else { 'Dark' }
     if (-not $NoSave) { Save-Settings }
 }
@@ -4657,9 +4658,34 @@ $XamlText = @'
                         <Border Margin="12,0,0,0" Padding="8,4" CornerRadius="7" Background="{DynamicResource PanelAltBackgroundBrush}" VerticalAlignment="Center"><TextBlock x:Name="VersionTextHeader" Text="1.0.2" FontSize="11" Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" FlowDirection="LeftToRight" TextAlignment="Left"/></Border>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="8,0,0,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-<Button x:Name="LanguageButton" Style="{StaticResource WindowChromeButton}" Content="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="16" ToolTip="{{ui.78}}" AutomationProperties.Name="{{ui.78}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-<Button x:Name="ThemeButton" Style="{StaticResource WindowChromeButton}" Content="&#xE708;" FontFamily="Segoe MDL2 Assets" FontSize="16" ToolTip="{{ui.00}}" AutomationProperties.Name="{{ui.00}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+<Button x:Name="LanguageButton" Style="{StaticResource WindowChromeButton}" ToolTip="{{ui.78}}" AutomationProperties.Name="{{ui.78}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                            <Viewbox Width="18" Height="18" Stretch="Uniform">
+                                <Canvas Width="24" Height="24">
+                                    <Ellipse Canvas.Left="3" Canvas.Top="3" Width="18" Height="18" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7"/>
+                                    <Path x:Name="LanguageIcon" Data="M12,3 C7.2,7.5 7.2,16.5 12,21 M12,3 C16.8,7.5 16.8,16.5 12,21 M3,12 H21" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+<Button x:Name="ThemeButton" Style="{StaticResource WindowChromeButton}" ToolTip="{{ui.00}}" AutomationProperties.Name="{{ui.00}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                            <Viewbox Width="18" Height="18" Stretch="Uniform">
+                                <Canvas Width="24" Height="24">
+                                    <Grid x:Name="ThemeSunIcon" Width="24" Height="24">
+                                        <Ellipse Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7"/>
+                                        <Path Data="M12,1.5 V4.5 M12,19.5 V22.5 M1.5,12 H4.5 M19.5,12 H22.5 M4.6,4.6 L6.7,6.7 M17.3,17.3 L19.4,19.4 M4.6,19.4 L6.7,17.3 M17.3,6.7 L19.4,4.6" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    </Grid>
+                                    <Path x:Name="ThemeMoonIcon" Data="M20.5,15.5 C18.9,16.1 17.2,16.2 15.5,15.6 C12.1,14.4 10.3,10.8 11.5,7.4 C12.1,5.7 13.4,4.4 15.1,3.8 C10.3,2.3 5.2,5 3.8,9.8 C2.3,14.6 5,19.7 9.8,21.2 C14.1,22.5 18.6,20.1 20.5,15.5 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Visibility="Collapsed"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
                         <Button x:Name="MinButton" Style="{StaticResource WindowChromeButton}" Content="—" FontSize="17" ToolTip="{{ui.01}}" AutomationProperties.Name="{{ui.01}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                        <Button x:Name="MaxButton" Style="{StaticResource WindowChromeButton}" ToolTip="{{ui.79}}" AutomationProperties.Name="{{ui.79}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                            <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                <Grid Width="24" Height="24">
+                                    <Path x:Name="MaximizeIcon" Data="M5,5 H19 V19 H5 Z" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7"/>
+                                    <Path x:Name="RestoreIcon" Data="M8,3 H21 V16 M16,8 H3 V21 H16 Z" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" Visibility="Collapsed"/>
+                                </Grid>
+                            </Viewbox>
+                        </Button>
                         <Button x:Name="CloseButton" Style="{StaticResource CloseWindowChromeButton}" Content="×" FontSize="21" ToolTip="{{ui.02}}" AutomationProperties.Name="{{ui.02}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     </StackPanel>
                 </Grid>
@@ -4912,7 +4938,7 @@ $Window.Resources['AppFontFamily'] = $Window.FontFamily
 Apply-UiBidiToLogicalTree $Window
 
 # Bind named controls to script scope.
-$names = @('RootHost','TitleLogoImage','HeroLogoImage','AppSurface','BusyOverlay','BusyTitle','BusySubtitle','BusyStepCounter','BusyStepTitle','BusyStepDescription','BusyProgressBar','BusyProgressHint','BusyPercent','BusySpinnerRotate','TitleBarSurface','TitleBarGrid','BtnAutoConfigure','TitleDragRegion','ThemeButton','LanguageButton','MinButton','CloseButton','NavOverview','NavSetup','NavActivity','NavAbout','PageTitle','ModeBadge','StatusText','BtnPcMode','BtnPs5Mode','BtnRefresh','AsusCardName','AsusCardConnection','AsusCardState','SecondaryCardName','SecondaryCardConnection','SecondaryCardState','OverviewPage','SetupPage','ActivityPage','AboutPage','AboutVersionText','BtnAboutWebsite','BtnAboutGithub','AsusCombo','SecondaryCombo','BtnScan','BtnSaveDevices','ChkStrictSecondScreenOnly','DdcState','BtnReadDdc','BtnInstallCmm','DpCombo','HdmiCombo','DpCustomCodeText','HdmiCustomCodeText','InputByteModeCombo','BtnTestDp','BtnTestHdmi','BtnSaveInputs','DdcText','BtnSaveLayout','BtnInstallTool','ToolState','BtnAutoStart','AutoStartState','BtnAutomationSettings','VersionTextHeader','VersionTextFooter','LogList','BtnClearLog','FontStatus','WorkspaceHeroImage','PcModeImage','Ps5ModeImage')
+$names = @('RootHost','TitleLogoImage','HeroLogoImage','AppSurface','BusyOverlay','BusyTitle','BusySubtitle','BusyStepCounter','BusyStepTitle','BusyStepDescription','BusyProgressBar','BusyProgressHint','BusyPercent','BusySpinnerRotate','TitleBarSurface','TitleBarGrid','BtnAutoConfigure','TitleDragRegion','ThemeButton','ThemeSunIcon','ThemeMoonIcon','LanguageButton','LanguageIcon','MinButton','MaxButton','MaximizeIcon','RestoreIcon','CloseButton','NavOverview','NavSetup','NavActivity','NavAbout','PageTitle','ModeBadge','StatusText','BtnPcMode','BtnPs5Mode','BtnRefresh','AsusCardName','AsusCardConnection','AsusCardState','SecondaryCardName','SecondaryCardConnection','SecondaryCardState','OverviewPage','SetupPage','ActivityPage','AboutPage','AboutVersionText','BtnAboutWebsite','BtnAboutGithub','AsusCombo','SecondaryCombo','BtnScan','BtnSaveDevices','ChkStrictSecondScreenOnly','DdcState','BtnReadDdc','BtnInstallCmm','DpCombo','HdmiCombo','DpCustomCodeText','HdmiCustomCodeText','InputByteModeCombo','BtnTestDp','BtnTestHdmi','BtnSaveInputs','DdcText','BtnSaveLayout','BtnInstallTool','ToolState','BtnAutoStart','AutoStartState','BtnAutomationSettings','VersionTextHeader','VersionTextFooter','LogList','BtnClearLog','FontStatus','WorkspaceHeroImage','PcModeImage','Ps5ModeImage')
 foreach ($name in $names) { Set-Variable -Name $name -Value $Window.FindName($name) -Scope Script }
 $script:VersionTextHeader.Text = $AppDisplayVersion + ' ' + $AppReleaseChannel.ToUpperInvariant()
 Set-UiTextBlockText $script:VersionTextFooter ('نسخه ' + $AppDisplayVersion)
@@ -5064,7 +5090,7 @@ $script:TitleBarSurface.Add_PreviewMouseLeftButtonDown({
         $_.Handled = $true
     }
 })
-foreach ($chromeButton in @($script:LanguageButton, $script:ThemeButton, $script:MinButton, $script:CloseButton)) {
+foreach ($chromeButton in @($script:LanguageButton, $script:ThemeButton, $script:MinButton, $script:MaxButton, $script:CloseButton)) {
     if ($chromeButton) {
         $chromeButton.Cursor = [System.Windows.Input.Cursors]::Hand
         $chromeButton.HorizontalContentAlignment = [System.Windows.HorizontalAlignment]::Center
@@ -5076,8 +5102,11 @@ $script:MinButton.Add_Click({
     # Windows owns NotifyIcon balloon typography; keep the in-app tray menu as the only branded text surface.
 })
 $script:CloseButton.Add_Click({ $Window.Close() })
+$script:MaxButton.Add_Click({
+    $Window.WindowState = if ($Window.WindowState -eq [System.Windows.WindowState]::Maximized) { [System.Windows.WindowState]::Normal } else { [System.Windows.WindowState]::Maximized }
+})
 $Window.FindName('LanguageButton').Add_Click({
-    $selected = Show-LanguageSelector $PSScriptRoot $null $script:Settings.UiLanguage
+    $selected = Show-LanguageSelector $PSScriptRoot $Window $script:Settings.UiLanguage
     if ($selected -and $selected -ne $script:Settings.UiLanguage) {
         $script:Settings.UiLanguage = $selected
         Save-Settings
@@ -5221,7 +5250,17 @@ $null = Set-LocalImage 'TitleLogoImage' 'logo.png'
 $null = Set-LocalImage 'HeroLogoImage' 'logo-symbol.png'
 
 # Window lifecycle and tray cleanup.
-$Window.Add_StateChanged({ if ($Window.WindowState -eq [System.Windows.WindowState]::Minimized) { $Window.Hide() } })
+function Update-WindowChromeState {
+    $maximized = ($Window.WindowState -eq [System.Windows.WindowState]::Maximized)
+    if ($script:MaximizeIcon) { $script:MaximizeIcon.Visibility = if ($maximized) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible } }
+    if ($script:RestoreIcon) { $script:RestoreIcon.Visibility = if ($maximized) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed } }
+    if ($script:MaxButton) { $script:MaxButton.ToolTip = Get-LocalizedText $(if ($maximized) { 'ui.80' } else { 'ui.79' }) }
+}
+Update-WindowChromeState
+$Window.Add_StateChanged({
+    Update-WindowChromeState
+    if ($Window.WindowState -eq [System.Windows.WindowState]::Minimized) { $Window.Hide() }
+})
 $Window.Add_Closed({
     # The main window is modeless; stop the dispatcher only after an explicit close.
     try { $Window.Dispatcher.BeginInvokeShutdown([System.Windows.Threading.DispatcherPriority]::Normal) } catch { }

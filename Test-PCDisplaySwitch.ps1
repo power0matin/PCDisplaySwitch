@@ -86,6 +86,8 @@ try {
     }
 
     $source = [System.IO.File]::ReadAllText($MainScript, [System.Text.Encoding]::UTF8)
+    $localizationSource = [System.IO.File]::ReadAllText((Join-Path $Root 'PCDisplaySwitch.Localization.ps1'), [System.Text.Encoding]::UTF8)
+    $chromeIconSource = [regex]::Match($source, '(?s)<Button x:Name="LanguageButton".*?<Button x:Name="MinButton"').Value
     # Every script the main file dot-sources must be listed as required by the installer, or a packaged
     # install would start and crash on the missing file.
     $installerSource = Get-Content -LiteralPath (Join-Path $Root 'Install-PCDisplaySwitch.ps1') -Raw -Encoding UTF8
@@ -168,6 +170,11 @@ try {
     Assert-Test ($source -match 'DispatcherFrame' -and $source -match 'Dispatcher]::PushFrame' -and $source -notmatch 'Application]::DoEvents') 'Workflow yields through the WPF dispatcher without nested WinForms DoEvents'
     Assert-Test ($source -match 'CacheMode = New-Object System.Windows.Media.BitmapCache' -and $source -match 'RenderingBias]::Performance') 'Busy overlay blur is cached and configured for rendering performance'
     Assert-Test ($source -match 'Cursor.*Hand' -and $source -match 'IsHitTestVisibleInChrome' -and $source -match 'CloseWindowChromeButton') 'Titlebar controls have hand cursors and explicit WindowChrome hit testing'
+    Assert-Test ($source -match 'x:Name="MaxButton"' -and $source -match 'x:Name="MaximizeIcon"' -and $source -match 'x:Name="RestoreIcon"' -and $source -match 'MaxButton.Add_Click' -and $source -match 'WindowState.*Maximized') 'Titlebar provides a functional maximize/restore control with state-aware vector icons'
+    Assert-Test ($chromeIconSource -match 'x:Name="LanguageIcon"' -and $chromeIconSource -match 'ThemeSunIcon' -and $chromeIconSource -match 'ThemeMoonIcon' -and $chromeIconSource -notmatch 'Segoe MDL2 Assets|&#xE774;|&#xE708;') 'Theme and language controls use font-independent vector artwork'
+    Assert-Test ($source -match 'Show-LanguageSelector \$PSScriptRoot \$Window' -and $localizationSource -match 'AllowsTransparency = \$true' -and $localizationSource -match 'BlurEffect' -and $localizationSource -match 'WindowStyle = \[Windows.WindowStyle\]::None') 'Language selection uses a borderless overlay with a blurred app backdrop'
+    Assert-Test ($localizationSource -match '<Style x:Key="Card" TargetType="RadioButton"><Setter Property="Cursor" Value="Hand"' -and $localizationSource -match '<Style x:Key="Primary" TargetType="Button"><Setter Property="Cursor" Value="Hand"' -and $localizationSource -match '<Style x:Key="Icon" TargetType="Button"><Setter Property="Cursor" Value="Hand"') 'Language choices and continue/close actions use the click cursor'
+    Assert-Test ($source -match 'ToolTip="\{\{ui\.79\}\}"' -and $source -match 'MaxButton\.ToolTip = Get-LocalizedText' -and $source -match "'ui\.79'" -and $source -match "'ui\.80'" -and $faLocale.'ui.79' -eq 'بزرگ‌نمایی پنجره' -and $faLocale.'ui.80' -eq 'بازگردانی اندازهٔ پنجره' -and $enLocale.'ui.79' -eq 'Maximize window' -and $enLocale.'ui.80' -eq 'Restore window') 'Maximize and restore tooltips are localized'
     Assert-Test ($source -match 'HeroOverlayBrush' -and $source -match 'CornerRadius=\"19\"' -and $source -match 'HeroLogoBackgroundBrush') 'Hero banner uses rounded overlay and theme-aware surfaces'
     Assert-Test ($source -match 'BusyPanelBackgroundBrush' -and $source -match 'BusyPanelBorderBrush' -and $source -match 'BusyPrimaryTextBrush') 'Busy overlay follows the active light/dark palette'
     Assert-Test ($source -match 'LogSelectedBrush' -and $source -match 'NavActiveBrush' -and $source -match 'SecondaryButtonBackgroundBrush') 'Interactive surfaces use semantic theme resources'
@@ -239,7 +246,7 @@ try {
             $ns.AddNamespace('x', 'http://schemas.microsoft.com/winfx/2006/xaml')
             $nodes = @($xml.SelectNodes('//*[@x:Name]', $ns))
             $controlNames = @($nodes | ForEach-Object { $_.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml') })
-            $required = @('ThemeButton','ChkStrictSecondScreenOnly','BtnPcMode','BtnPs5Mode','AsusCombo','SecondaryCombo','BtnReadDdc','DpCombo','HdmiCombo','DpCustomCodeText','HdmiCustomCodeText','InputByteModeCombo','BtnSaveLayout','LogList','WorkspaceHeroImage','PcModeImage','Ps5ModeImage','BtnAutoStart','AutoStartState','VersionTextHeader','VersionTextFooter')
+            $required = @('ThemeButton','ThemeSunIcon','ThemeMoonIcon','MaxButton','MaximizeIcon','RestoreIcon','LanguageIcon','ChkStrictSecondScreenOnly','BtnPcMode','BtnPs5Mode','AsusCombo','SecondaryCombo','BtnReadDdc','DpCombo','HdmiCombo','DpCustomCodeText','HdmiCustomCodeText','InputByteModeCombo','BtnSaveLayout','LogList','WorkspaceHeroImage','PcModeImage','Ps5ModeImage','BtnAutoStart','AutoStartState','VersionTextHeader','VersionTextFooter')
             $missing = @($required | Where-Object { $controlNames -notcontains $_ })
             Assert-Test ($missing.Count -eq 0) 'Required WPF controls exist' ($missing -join ', ')
             Assert-Test ($controlNames.Count -ge 45) 'WPF control count is plausible' ('Found ' + $controlNames.Count)

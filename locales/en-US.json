@@ -87,6 +87,8 @@
   "ui.76": "Please don't close the app until this finishes.",
   "ui.77": "Processing",
   "ui.78": "Change language",
+  "ui.79": "Maximize window",
+  "ui.80": "Restore window",
   "msg.00": "PCDisplaySwitch is already running. Check the system tray.",
   "msg.01": "Refresh displays",
   "msg.02": "Scan displays",

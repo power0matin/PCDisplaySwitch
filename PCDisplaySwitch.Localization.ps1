@@ -83,7 +83,7 @@ function Get-LanguageState([string]$ConfigPath, [string]$LegacyConfigPath) {
 
 function Show-LanguageSelector([string]$Root, $Backdrop, [string]$Current) {
     $names = @('English','فارسی','Español','Deutsch','Français','Português (Brasil)','Русский','日本語','简体中文','Türkçe','Italiano','Polski','한국어','Nederlands')
-    [xml]$xaml = '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#FF171B26" BorderBrush="#FF3A445C" BorderThickness="1" CornerRadius="18" Padding="24" Width="540" Margin="16" VerticalAlignment="Center" TextElement.FontFamily="Segoe UI, Yu Gothic UI, Microsoft YaHei UI, Malgun Gothic"><Border.Resources><Style x:Key="Card" TargetType="RadioButton"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Border x:Name="C" Height="54" Margin="5" Padding="14,0" CornerRadius="10" BorderThickness="2" BorderBrush="#FF5A6785" Background="#FF222A3B"><DockPanel><TextBlock x:Name="K" DockPanel.Dock="Right" Text="&#x2713;" FontSize="18" Foreground="#FF7FB0FF" VerticalAlignment="Center" Visibility="Hidden"/><ContentPresenter VerticalAlignment="Center"/></DockPanel></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="C" Property="Background" Value="#FF2E3850"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="C" Property="BorderBrush" Value="#FFFFFFFF"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="C" Property="Background" Value="#FF24406E"/><Setter TargetName="C" Property="BorderBrush" Value="#FF4F8CFF"/><Setter TargetName="K" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="C" Property="Background" Value="#FF171B26"/><Setter TargetName="C" Property="BorderBrush" Value="#FF30384A"/><Setter TargetName="C" Property="Opacity" Value="0.55"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style><Style x:Key="Primary" TargetType="Button"><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="B" Background="#FF2F6FE4" BorderBrush="#FF4A556E" BorderThickness="1" CornerRadius="9" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#FF4F8CFF"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#FFFFFFFF"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style><Style x:Key="Icon" TargetType="Button"><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="B" Background="#FF222A3B" BorderBrush="#FF4A556E" BorderThickness="1" CornerRadius="9" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#FF8B2E3C"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#FFFFFFFF"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></Border.Resources><DockPanel><DockPanel DockPanel.Dock="Top"><Button x:Name="No" DockPanel.Dock="Right" Style="{StaticResource Icon}" Content="&#x2715;" Width="34" Height="34" VerticalAlignment="Top" IsCancel="True"/><TextBlock x:Name="Title" FontSize="24" FontWeight="SemiBold" Foreground="#FFFFFFFF" TextWrapping="Wrap" Text="Choose your language"/></DockPanel><TextBlock x:Name="Hint" DockPanel.Dock="Top" Margin="0,8,0,16" Foreground="#FFC3CBDD" TextWrapping="Wrap" Text="Select the language you want to use in PCDisplaySwitch."/><Button x:Name="Go" DockPanel.Dock="Bottom" Style="{StaticResource Primary}" Margin="5,18,5,0" Padding="0,12" Content="Continue" IsDefault="True" IsEnabled="False"/><ScrollViewer VerticalScrollBarVisibility="Auto"><UniformGrid x:Name="Cards" Columns="2" FlowDirection="LeftToRight"/></ScrollViewer></DockPanel></Border>'
+    [xml]$xaml = '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#FF171B26" BorderBrush="#FF3A445C" BorderThickness="1" CornerRadius="18" Padding="24" Width="540" Margin="16" VerticalAlignment="Center" TextElement.FontFamily="Segoe UI, Yu Gothic UI, Microsoft YaHei UI, Malgun Gothic"><Border.Resources><Style x:Key="Card" TargetType="RadioButton"><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Border x:Name="C" Height="54" Margin="5" Padding="14,0" CornerRadius="10" BorderThickness="2" BorderBrush="#FF5A6785" Background="#FF222A3B"><DockPanel><TextBlock x:Name="K" DockPanel.Dock="Right" Text="&#x2713;" FontSize="18" Foreground="#FF7FB0FF" VerticalAlignment="Center" Visibility="Hidden"/><ContentPresenter VerticalAlignment="Center"/></DockPanel></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="C" Property="Background" Value="#FF2E3850"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="C" Property="BorderBrush" Value="#FFFFFFFF"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="C" Property="Background" Value="#FF24406E"/><Setter TargetName="C" Property="BorderBrush" Value="#FF4F8CFF"/><Setter TargetName="K" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="C" Property="Background" Value="#FF171B26"/><Setter TargetName="C" Property="BorderBrush" Value="#FF30384A"/><Setter TargetName="C" Property="Opacity" Value="0.55"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style><Style x:Key="Primary" TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="B" Background="#FF2F6FE4" BorderBrush="#FF4A556E" BorderThickness="1" CornerRadius="9" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#FF4F8CFF"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#FFFFFFFF"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style><Style x:Key="Icon" TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="B" Background="#FF222A3B" BorderBrush="#FF4A556E" BorderThickness="1" CornerRadius="9" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#FF8B2E3C"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#FFFFFFFF"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></Border.Resources><DockPanel><DockPanel DockPanel.Dock="Top"><Button x:Name="No" DockPanel.Dock="Right" Style="{StaticResource Icon}" Content="&#x2715;" Width="34" Height="34" VerticalAlignment="Top" IsCancel="True"/><TextBlock x:Name="Title" FontSize="24" FontWeight="SemiBold" Foreground="#FFFFFFFF" TextWrapping="Wrap" Text="Choose your language"/></DockPanel><TextBlock x:Name="Hint" DockPanel.Dock="Top" Margin="0,8,0,16" Foreground="#FFC3CBDD" TextWrapping="Wrap" Text="Select the language you want to use in PCDisplaySwitch."/><Button x:Name="Go" DockPanel.Dock="Bottom" Style="{StaticResource Primary}" Margin="5,18,5,0" Padding="0,12" Content="Continue" IsDefault="True" IsEnabled="False"/><ScrollViewer VerticalScrollBarVisibility="Auto"><UniformGrid x:Name="Cards" Columns="2" FlowDirection="LeftToRight"/></ScrollViewer></DockPanel></Border>'
     $panel = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
     $title = $panel.FindName('Title'); $hint = $panel.FindName('Hint'); $go = $panel.FindName('Go'); $cards = $panel.FindName('Cards')
     $choice = @{ Code = $null }
@@ -108,19 +108,77 @@ function Show-LanguageSelector([string]$Root, $Backdrop, [string]$Current) {
         $null = $cards.Children.Add($radio)
         if ($code -eq $Current) { $radio.IsChecked = $true }
     }
+    $window = $null
+    $blurTarget = $null
+    $originalEffect = $null
+    $originalContent = $null
+    $reusedBackdropWindow = $false
+    $panel.HorizontalAlignment = [Windows.HorizontalAlignment]::Center
+    $panel.VerticalAlignment = [Windows.VerticalAlignment]::Center
+
     if ($Backdrop) {
-        $window = $Backdrop
-        $behind = $window.Content
-        $window.Content = $null
-        $behind.Effect = New-Object Windows.Media.Effects.BlurEffect -Property @{ Radius = 14 }
-        $layers = New-Object Windows.Controls.Grid
-        $null = $layers.Children.Add($behind)
-        $null = $layers.Children.Add((New-Object Windows.Controls.Border -Property @{ Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#99000000'); Child = $panel }))
-        $window.Content = $layers
+        $blurTarget = $Backdrop.Content
+        if ($blurTarget) {
+            $originalEffect = $blurTarget.Effect
+            $blurTarget.Effect = New-Object Windows.Media.Effects.BlurEffect -Property @{ Radius = 14; RenderingBias = 'Performance' }
+        }
+
+        if ($Backdrop.IsVisible) {
+            # A live main window cannot be shown modally a second time. Use a transparent,
+            # frameless owned overlay aligned to the owner and blur the existing app surface.
+            $window = New-Object Windows.Window
+            $window.Owner = $Backdrop
+            $window.WindowStyle = [Windows.WindowStyle]::None
+            $window.ResizeMode = [Windows.ResizeMode]::NoResize
+            $window.AllowsTransparency = $true
+            $window.Background = [Windows.Media.Brushes]::Transparent
+            $window.ShowInTaskbar = $false
+            $window.ShowActivated = $true
+            $window.WindowStartupLocation = [Windows.WindowStartupLocation]::Manual
+            $window.Left = $Backdrop.Left
+            $window.Top = $Backdrop.Top
+            $window.Width = [Math]::Max(1.0, [double]$Backdrop.ActualWidth)
+            $window.Height = [Math]::Max(1.0, [double]$Backdrop.ActualHeight)
+
+            $overlay = New-Object Windows.Controls.Grid
+            $overlay.Background = [Windows.Media.Brushes]::Transparent
+            $dim = New-Object Windows.Controls.Border -Property @{ Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#990A1020'); Child = $panel }
+            $null = $overlay.Children.Add($dim)
+            $window.Content = $overlay
+        } else {
+            # The first-run preview is not yet visible, so it can host the modal overlay itself.
+            $window = $Backdrop
+            $originalContent = $window.Content
+            $reusedBackdropWindow = $true
+            $layers = New-Object Windows.Controls.Grid
+            $null = $layers.Children.Add($blurTarget)
+            $null = $layers.Children.Add((New-Object Windows.Controls.Border -Property @{ Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#990A1020'); Child = $panel }))
+            $window.Content = $layers
+        }
     } else {
-        $window = New-Object Windows.Window -Property @{ SizeToContent = 'WidthAndHeight'; MaxHeight = [Windows.SystemParameters]::WorkArea.Height; WindowStartupLocation = 'CenterScreen'; Title = 'PCDisplaySwitch'; Content = $panel }
+        # Defensive fallback: even without an owner, never show the selector in a framed OS window.
+        $window = New-Object Windows.Window -Property @{
+            SizeToContent = 'WidthAndHeight'
+            MaxHeight = [Windows.SystemParameters]::WorkArea.Height
+            WindowStartupLocation = 'CenterScreen'
+            WindowStyle = [Windows.WindowStyle]::None
+            ResizeMode = [Windows.ResizeMode]::NoResize
+            AllowsTransparency = $true
+            Background = [Windows.Media.Brushes]::Transparent
+            ShowInTaskbar = $false
+        }
+        $root = New-Object Windows.Controls.Grid
+        $root.Background = [Windows.Media.Brushes]::Transparent
+        $null = $root.Children.Add((New-Object Windows.Controls.Border -Property @{ Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#990A1020'); Child = $panel }))
+        $window.Content = $root
     }
+
     $go.Add_Click({ $window.DialogResult = $true }.GetNewClosure())
-    if ($window.ShowDialog()) { return $choice.Code }
-    return $null
+    try {
+        if ($window.ShowDialog()) { return $choice.Code }
+        return $null
+    } finally {
+        if ($blurTarget) { $blurTarget.Effect = $originalEffect }
+        if ($reusedBackdropWindow -and $originalContent) { $Backdrop.Content = $originalContent }
+    }
 }
