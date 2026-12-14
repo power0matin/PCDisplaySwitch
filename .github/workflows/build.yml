@@ -46,7 +46,10 @@ jobs:
 
   release:
     name: Publish v1.0.5 Preview release
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'chore(release): prepare v1.0.5-preview')
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      startsWith(github.event.head_commit.message, 'chore(release): prepare v1.0.5-preview')
     needs: build
     runs-on: ubuntu-latest
     permissions:
