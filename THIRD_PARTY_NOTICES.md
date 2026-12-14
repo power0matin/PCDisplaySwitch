@@ -32,3 +32,6 @@
 ## Build tooling
 
 - `PCDisplaySwitch.exe` is compiled from `launcher/PCDisplaySwitch.Launcher.cs` and `launcher/PayloadIntegrity.cs` for .NET Framework 4.x using the Mono C# compiler. The launcher contains no third-party code.
+
+## Flag images
+`assets/flags/*.png` are rendered from flag-icons (MIT, (c) Panayiotis Lipiridis), https://github.com/lipis/flag-icons

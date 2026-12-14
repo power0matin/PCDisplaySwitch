@@ -60,6 +60,8 @@ $ControlMyMonitorMinimumVersion = [version]'1.43'
 
 New-Item -ItemType Directory -Force -Path $AppRoot, $ToolRoot | Out-Null
 $LegacyAppRoot = Join-Path $env:LOCALAPPDATA 'ScreenShift'
+. (Join-Path $PSScriptRoot 'PCDisplaySwitch.Localization.ps1')
+$languageState = Get-LanguageState $ConfigPath (Join-Path $LegacyAppRoot 'settings.json')
 if ((Test-Path -LiteralPath $LegacyAppRoot -PathType Container) -and -not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
     foreach ($legacyName in @('settings.json', 'pc-layout.cfg', 'pc-window-layout.json')) {
         $legacyFile = Join-Path $LegacyAppRoot $legacyName
@@ -86,6 +88,13 @@ $script:TrayFontCollection = $null
 $script:TrayFont = $null
 $script:InitialDiscoveryQueued = $false
 $script:StartupReady = $false
+$script:PrimaryReconcileFailures = 0
+$script:PrimaryReconcileRetry = 0
+$script:LastPrimaryPlanReason = ''
+$script:LastIdentityWarning = ''
+$script:DisplayChangeTimer = $null
+$script:DisplayChangeHook = $null
+$script:DisplayChangeSource = $null
 $script:UiYieldActive = $false
 $script:StartupStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $script:StartupMetrics = [ordered]@{ NativeReadyMs = 0; XamlReadyMs = 0; FirstRenderMs = 0; InitialReadyMs = 0 }
@@ -363,6 +372,7 @@ function ConvertTo-BidiSafeText([string]$Text) {
 
 function Set-UiTextBlockText([System.Windows.Controls.TextBlock]$Control, [string]$Text) {
     if (-not $Control) { return }
+    $Text = ConvertTo-LocalizedRuntimeText $Text
     if (Test-ContainsRtlScript $Text) {
         $Control.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
         $Control.Language = [System.Windows.Markup.XmlLanguage]::GetLanguage('fa-IR')
@@ -381,6 +391,7 @@ function Set-UiTextBlockText([System.Windows.Controls.TextBlock]$Control, [strin
 
 function Set-UiContentText([System.Windows.Controls.ContentControl]$Control, [string]$Text) {
     if (-not $Control) { return }
+    $Text = ConvertTo-LocalizedRuntimeText $Text
     if (Test-ContainsRtlScript $Text) {
         $Control.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
         $Control.Language = [System.Windows.Markup.XmlLanguage]::GetLanguage('fa-IR')
@@ -411,6 +422,7 @@ function Set-UiTextBoxDirection([System.Windows.Controls.TextBox]$Control, [stri
 
 function Set-UiDiagnosticText([System.Windows.Controls.TextBox]$Control, [string]$Text) {
     if (-not $Control) { return }
+    $Text = ConvertTo-LocalizedRuntimeText $Text
     # Diagnostic and hexadecimal content still uses the same Dastkhat family;
     # direction changes only, never the typeface.
     Set-UiTextBoxDirection $Control $Text
@@ -1413,7 +1425,7 @@ try {
 } catch {
     try {
         $earlyDialog = New-Object System.Windows.Window
-        $earlyDialog.Title = 'PCDisplaySwitch · خطای راه‌اندازی'
+        $earlyDialog.Title = (ConvertTo-LocalizedRuntimeText 'PCDisplaySwitch · خطای راه‌اندازی')
         $earlyDialog.FontFamily = [System.Windows.Media.FontFamily]::new($script:UiFontFamilyReference)
         $earlyDialog.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
         $earlyDialog.Width = 560; $earlyDialog.SizeToContent = [System.Windows.SizeToContent]::Height
@@ -1441,6 +1453,7 @@ try {
 }
 
 $DefaultSettings = [ordered]@{
+    UiLanguage = 'fa-IR'
     AsusFriendlyName = ''
     AsusDeviceId = ''
     AsusGdiName = ''
@@ -1455,6 +1468,9 @@ $DefaultSettings = [ordered]@{
     PclayoutSaved = $false
     InputValuesConfirmed = $false
     InputMappingReviewed = $false
+    EnforceFirstMonitorPrimary = $true
+    DisplayPortConfirmMethod = ''
+    HdmiConfirmMethod = ''
     ControlMyMonitorUseOnlyOneByte = $true
     InputVisualConfirmationDeviceId = ''
     DisplayPortVisualConfirmedCode = ''
@@ -1546,12 +1562,16 @@ function Save-Settings {
         Move-Item -LiteralPath $temporaryPath -Destination $ConfigPath -Force
     }
 }
+if (@('fa-IR','en-US') -notcontains $script:Settings.UiLanguage) { $script:Settings.UiLanguage = 'fa-IR' }
+Initialize-Localization $PSScriptRoot $script:Settings.UiLanguage
 . (Join-Path $PSScriptRoot 'PCDisplaySwitch.Automation.ps1')
 if ($script:StrictModeNeedsMigration -or $script:InputMappingNeedsMigration) {
     try { Save-Settings } catch { $script:ConfigLoadWarning = 'تنظیمات به حالت امن و نیازمند بازبینی ورودی‌ها مهاجرت داده شد اما ذخیره خودکار آن ناموفق بود: ' + $_.Exception.Message }
 }
 
 function Show-Message([string]$Message, [string]$Title = 'PCDisplaySwitch', [string]$Buttons = 'OK', [string]$Icon = 'Information') {
+    $Message = ConvertTo-LocalizedRuntimeText $Message
+    $Title = ConvertTo-LocalizedRuntimeText $Title
     if (-not $Window -or -not $Window.IsLoaded) {
         # Early-startup errors also use a PCDisplaySwitch-owned WPF dialog. Do not fall back
         # to the plain Windows MessageBox, which breaks the application's visual language.
@@ -1692,10 +1712,10 @@ function Show-Message([string]$Message, [string]$Title = 'PCDisplaySwitch', [str
     $buttonPanel.Orientation = 'Horizontal'; $buttonPanel.HorizontalAlignment = 'Left'; $buttonPanel.Margin = [System.Windows.Thickness]::new(24,0,24,22)
     [System.Windows.Controls.Grid]::SetRow($buttonPanel,2)
     $buttonDefs = switch ($Buttons) {
-        'YesNo' { @(@{ Text='بله'; Result=[System.Windows.MessageBoxResult]::Yes; Primary=$true }, @{ Text='خیر'; Result=[System.Windows.MessageBoxResult]::No; Primary=$false }) }
-        'YesNoCancel' { @(@{ Text='بله'; Result=[System.Windows.MessageBoxResult]::Yes; Primary=$true }, @{ Text='خیر'; Result=[System.Windows.MessageBoxResult]::No; Primary=$false }, @{ Text='انصراف'; Result=[System.Windows.MessageBoxResult]::Cancel; Primary=$false }) }
-        'OKCancel' { @(@{ Text='تأیید'; Result=[System.Windows.MessageBoxResult]::OK; Primary=$true }, @{ Text='انصراف'; Result=[System.Windows.MessageBoxResult]::Cancel; Primary=$false }) }
-        default { @(@{ Text='متوجه شدم'; Result=[System.Windows.MessageBoxResult]::OK; Primary=$true }) }
+        'YesNo' { @(@{ Text=(ConvertTo-LocalizedRuntimeText 'بله'); Result=[System.Windows.MessageBoxResult]::Yes; Primary=$true }, @{ Text=(ConvertTo-LocalizedRuntimeText 'خیر'); Result=[System.Windows.MessageBoxResult]::No; Primary=$false }) }
+        'YesNoCancel' { @(@{ Text=(ConvertTo-LocalizedRuntimeText 'بله'); Result=[System.Windows.MessageBoxResult]::Yes; Primary=$true }, @{ Text=(ConvertTo-LocalizedRuntimeText 'خیر'); Result=[System.Windows.MessageBoxResult]::No; Primary=$false }, @{ Text=(ConvertTo-LocalizedRuntimeText 'انصراف'); Result=[System.Windows.MessageBoxResult]::Cancel; Primary=$false }) }
+        'OKCancel' { @(@{ Text=(ConvertTo-LocalizedRuntimeText 'تأیید'); Result=[System.Windows.MessageBoxResult]::OK; Primary=$true }, @{ Text=(ConvertTo-LocalizedRuntimeText 'انصراف'); Result=[System.Windows.MessageBoxResult]::Cancel; Primary=$false }) }
+        default { @(@{ Text=(ConvertTo-LocalizedRuntimeText 'متوجه شدم'); Result=[System.Windows.MessageBoxResult]::OK; Primary=$true }) }
     }
     foreach ($definition in $buttonDefs) {
         $button = New-Object System.Windows.Controls.Button
@@ -1736,6 +1756,7 @@ function Get-FriendlyStatusText([string]$Message) {
 }
 
 function Write-AppLog([string]$Message) {
+    $Message = ConvertTo-LocalizedRuntimeText $Message
     $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
     try {
         if ((Test-Path -LiteralPath $LogPath -PathType Leaf) -and (Get-Item -LiteralPath $LogPath).Length -ge 2MB) {
@@ -2295,6 +2316,8 @@ function Clear-InputVisualConfirmations([string]$Reason) {
     $script:Settings.HdmiVisualConfirmedCode = ''
     $script:Settings.DisplayPortVisualConfirmedAt = ''
     $script:Settings.HdmiVisualConfirmedAt = ''
+    $script:Settings.DisplayPortConfirmMethod = ''
+    $script:Settings.HdmiConfirmMethod = ''
     $script:Settings.InputValuesConfirmed = $false
     $script:Settings.InputMappingReviewed = $false
     $script:Settings.LastMode = 'UNKNOWN'
@@ -2320,11 +2343,17 @@ function Clear-InputVisualConfirmationForMode([string]$Mode, [string]$Reason) {
     Save-Settings
 }
 
-function Confirm-InputSwitch([string]$Mode, [string]$FriendlyName, [string]$DeviceId, $Readback, [switch]$ForceVisualConfirmation) {
+function Confirm-InputSwitch([string]$Mode, [string]$FriendlyName, [string]$DeviceId, $Readback, [switch]$ForceVisualConfirmation, [switch]$AcceptExactReadback) {
+    # Automatic setup may satisfy the forced confirmation with an exact full-width DXVA2 read-back; anything
+    # less exact still falls through to the physical Yes/No question below.
+    if ($ForceVisualConfirmation -and $AcceptExactReadback -and (Set-InputConfirmationFromReadback $Mode $DeviceId $Readback)) { return $true }
     if ($Readback -and $Readback.Verified -and -not $ForceVisualConfirmation) { return $true }
     $hasLiveMismatch = [bool]($Readback -and $Readback.Readable -and -not $Readback.Verified)
     $hasSavedVisualConfirmation = Test-InputVisualConfirmation $Mode $DeviceId
-    if ($hasSavedVisualConfirmation -and -not $ForceVisualConfirmation) {
+    # A confirmation that was derived from an exact read-back proves the monitor DOES report this input
+    # correctly, so a later mismatch or unreadable value is a real failure, not a known-bad monitor quirk.
+    $savedMethod = if ($Mode -eq 'DP') { [string]$script:Settings.DisplayPortConfirmMethod } else { [string]$script:Settings.HdmiConfirmMethod }
+    if ($hasSavedVisualConfirmation -and -not $ForceVisualConfirmation -and $savedMethod -ne 'readback') {
         # The device + exact VCP candidate were physically calibrated by the user for this source.
         # نمایشگر ورودی reports a non-standard live VCP value on this link; do not roll back a working input
         # solely because DXVA2/CMM returns the same known-bad value on every switch.
@@ -2355,9 +2384,11 @@ function Confirm-InputSwitch([string]$Mode, [string]$FriendlyName, [string]$Devi
     if ($Mode -eq 'DP') {
         $script:Settings.DisplayPortVisualConfirmedCode = [string]$script:Settings.DisplayPortInputValue
         $script:Settings.DisplayPortVisualConfirmedAt = (Get-Date).ToString('o')
+        $script:Settings.DisplayPortConfirmMethod = 'visual'
     } else {
         $script:Settings.HdmiVisualConfirmedCode = [string]$script:Settings.HdmiInputValue
         $script:Settings.HdmiVisualConfirmedAt = (Get-Date).ToString('o')
+        $script:Settings.HdmiConfirmMethod = 'visual'
     }
     $script:Settings.InputVisualConfirmationDeviceId = $DeviceId
     $dpConfirmed = Test-InputVisualConfirmation 'DP' $DeviceId
@@ -2412,20 +2443,128 @@ function Set-PrimaryDisplay([string]$ToolPath, [string]$DeviceId, [string]$Label
     return $true
 }
 
-function Enable-FirstMonitorPrimary([string]$Label) {
-    # If both selected monitors are active (and Console mode is not intentionally active),
-    # make the first monitor (نمایشگر ورودی) the Windows primary/main display.
-    if ([string]$script:Settings.LastMode -eq 'PS5') { return $false }
-    if ([string]::IsNullOrWhiteSpace([string]$script:Settings.AsusDeviceId)) { return $false }
+function Get-PCDSPrimaryPlan($First, $Second, [string]$Mode) {
+    # Pure decision function (no Windows calls): decides whether the first monitor must be made primary.
+    # Never guesses: any unidentified or detached monitor results in 'None' with a reason.
+    $none = { param($reason) [pscustomobject]@{ Action = 'None'; Reason = $reason; TargetDeviceId = '' } }
+    if ($Mode -eq 'PS5') { return (& $none 'console-mode') }
+    if (-not $First) { return (& $none 'first-unidentified') }
+    if (-not $Second) { return (& $none 'second-unidentified') }
+    if ([string]::IsNullOrWhiteSpace([string]$First.DeviceId)) { return (& $none 'first-no-device-id') }
+    if ([string]$First.DeviceId -eq [string]$Second.DeviceId) { return (& $none 'roles-collapsed') }
+    if (-not $First.AttachedToDesktop) { return (& $none 'first-detached') }
+    if (-not $Second.AttachedToDesktop) { return (& $none 'second-detached') }
+    if ($First.IsPrimary) { return (& $none 'already-primary') }
+    return [pscustomobject]@{ Action = 'SetPrimary'; Reason = 'first-not-primary'; TargetDeviceId = [string]$First.DeviceId }
+}
+
+function Invoke-PrimaryReconcile([string]$Label) {
     $first = Find-SelectedDisplay $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
     $second = Find-SelectedDisplay $script:Settings.SecondaryFriendlyName $script:Settings.SecondaryDeviceId $script:Settings.SecondaryGdiName
-    if (-not $first -or -not $second -or -not $first.AttachedToDesktop -or -not $second.AttachedToDesktop) { return $false }
-    if ($first.IsPrimary) { return $false }
+    $plan = Get-PCDSPrimaryPlan $first $second ([string]$script:Settings.LastMode)
+    if ($plan.Action -ne 'SetPrimary') {
+        if ($plan.Reason -eq 'already-primary') { $script:PrimaryReconcileFailures = 0 }
+        if ($plan.Reason -ne $script:LastPrimaryPlanReason) {
+            Write-AppLog ($Label + ': primary-display check: ' + $plan.Reason + '; no change made.')
+            $script:LastPrimaryPlanReason = $plan.Reason
+        }
+        return $plan
+    }
+    $script:LastPrimaryPlanReason = ''
     $tool = Get-MultiMonitorToolPath
-    if (-not $tool) { Write-AppLog ($Label + ': both monitors are active but MultiMonitorTool is not installed yet; primary was not changed.'); return $false }
-    $null = Set-PrimaryDisplay $tool ([string]$first.DeviceId) ($Label + ' first-monitor primary')
+    if (-not $tool) {
+        Write-AppLog ($Label + ': both monitors are active but MultiMonitorTool is not installed yet; primary was not changed.')
+        return [pscustomobject]@{ Action = 'None'; Reason = 'tool-missing'; TargetDeviceId = '' }
+    }
+    $null = Set-PrimaryDisplay $tool $plan.TargetDeviceId ($Label + ' first-monitor primary')
+    $script:PrimaryReconcileFailures = 0
+    return $plan
+}
+
+function Enable-FirstMonitorPrimary([string]$Label) {
+    # If both selected monitors are active (and Console mode is not intentionally active),
+    # make the first monitor the Windows primary/main display.
+    if (-not [bool]$script:Settings.EnforceFirstMonitorPrimary) { return $false }   # opt-out in settings.json
+    $plan = Invoke-PrimaryReconcile $Label
+    if ($plan.Action -ne 'SetPrimary') { return $false }
     try { Refresh-MonitorUi } catch { }
     return $true
+}
+
+function Restore-FirstMonitorPrimaryAfterLayoutLoad($Snapshot, [System.Collections.Generic.List[string]]$Errors, [string]$Label) {
+    # /LoadConfig replays a saved layout and can change which display is primary. After an emergency
+    # layout load, re-assert the first monitor as primary unless the state being restored is Console mode.
+    try {
+        if ($Snapshot -and [string]$Snapshot.Mode -eq 'PS5') { return }
+        $first = Find-SelectedDisplay $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
+        $second = Find-SelectedDisplay $script:Settings.SecondaryFriendlyName $script:Settings.SecondaryDeviceId $script:Settings.SecondaryGdiName
+        $plan = Get-PCDSPrimaryPlan $first $second 'PC'
+        if ($plan.Action -ne 'SetPrimary') { return }
+        $tool = Get-MultiMonitorToolPath
+        if ($tool) { $null = Set-PrimaryDisplay $tool $plan.TargetDeviceId ($Label + ' primary re-assert') }
+    } catch { $Errors.Add($Label + ': could not re-assert the first monitor as primary after the layout load: ' + $_.Exception.Message) }
+}
+
+function Request-PrimaryReconcile {
+    # Debounce: a display change usually produces several WM_DISPLAYCHANGE messages in a burst.
+    if (-not $script:DisplayChangeTimer) { return }
+    $script:PrimaryReconcileRetry = 0
+    $script:DisplayChangeTimer.Stop()
+    $script:DisplayChangeTimer.Interval = [TimeSpan]::FromMilliseconds(2000)
+    $script:DisplayChangeTimer.Start()
+}
+
+function Invoke-DisplayChangeReconcile {
+    if ($script:DisplayChangeTimer) { $script:DisplayChangeTimer.Stop() }
+    if (-not [bool]$script:Settings.EnforceFirstMonitorPrimary) { return }
+    $rearm = {
+        param([int]$Ms)
+        if ($script:DisplayChangeTimer) { $script:DisplayChangeTimer.Interval = [TimeSpan]::FromMilliseconds($Ms); $script:DisplayChangeTimer.Start() }
+    }
+    # Never touch the display while a profile switch is running, or before startup finished.
+    if ($script:SwitchInProgress -or $script:WorkflowActive -or -not $script:StartupReady) {
+        if ($script:PrimaryReconcileRetry -lt 20) { $script:PrimaryReconcileRetry++; & $rearm 3000 }
+        return
+    }
+    if ($script:PrimaryReconcileFailures -ge 3) { return }
+    try {
+        $plan = Invoke-PrimaryReconcile 'Display change'
+        if ($plan.Action -eq 'SetPrimary') { try { Refresh-MonitorUi } catch { } }
+        elseif ($plan.Reason -in @('first-detached', 'second-detached', 'first-unidentified', 'second-unidentified') -and $script:PrimaryReconcileRetry -lt 3) {
+            # Windows may report a monitor late after a hot-plug; re-check a few times, then stop polling.
+            $script:PrimaryReconcileRetry++
+            & $rearm 3000
+        }
+    } catch {
+        $script:PrimaryReconcileFailures++
+        Write-AppLog ('Automatic primary-display correction failed (' + $script:PrimaryReconcileFailures + '/3): ' + $_.Exception.Message)
+        if ($script:PrimaryReconcileFailures -lt 3) { & $rearm 4000 }
+        else { Write-AppLog 'Automatic primary-display correction is paused until the next profile switch or restart.' }
+    }
+}
+
+function Start-DisplayChangeWatcher {
+    if ($script:DisplayChangeHook) { return }
+    $interop = New-Object System.Windows.Interop.WindowInteropHelper -ArgumentList $Window
+    $handle = $interop.EnsureHandle()
+    $script:DisplayChangeSource = [System.Windows.Interop.HwndSource]::FromHwnd($handle)
+    if (-not $script:DisplayChangeSource) { throw 'The main window handle is not available for display-change monitoring.' }
+    $script:DisplayChangeTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:DisplayChangeTimer.Add_Tick({ Invoke-DisplayChangeReconcile })
+    $script:DisplayChangeHook = [System.Windows.Interop.HwndSourceHook]{
+        param($hwnd, $msg, $wParam, $lParam, [ref]$handled)
+        if ($msg -eq 0x007E) { Request-PrimaryReconcile }   # WM_DISPLAYCHANGE
+        return [IntPtr]::Zero
+    }
+    $script:DisplayChangeSource.AddHook($script:DisplayChangeHook)
+}
+
+function Stop-DisplayChangeWatcher {
+    try { if ($script:DisplayChangeTimer) { $script:DisplayChangeTimer.Stop() } } catch { }
+    try { if ($script:DisplayChangeSource -and $script:DisplayChangeHook) { $script:DisplayChangeSource.RemoveHook($script:DisplayChangeHook) } } catch { }
+    $script:DisplayChangeHook = $null
+    $script:DisplayChangeSource = $null
+    $script:DisplayChangeTimer = $null
 }
 
 function Move-AllWindowsToPrimary([string]$ToolPath, [string]$Label) {
@@ -2612,24 +2751,69 @@ function Ensure-PcPrimaryDeviceId {
     return $asusId
 }
 
-function Find-SelectedDisplay([string]$FriendlyName, [string]$DeviceId, [string]$GdiName) {
-    $items = @(Get-Displays)
+function Get-GdiDisplayNumber([string]$GdiName) {
+    if ($GdiName -match 'DISPLAY(\d+)\s*$') { return [int]$Matches[1] }
+    return [int]::MaxValue
+}
+
+function Get-OrderedAttachedDisplays($Items) {
+    # Deterministic, stable order by Windows display number (\\.\DISPLAY1 before \\.\DISPLAY2, 2 before 10).
+    # Sort-Object is not stable in Windows PowerShell 5.1, so the original index is the tie-breaker.
+    $index = 0
+    $rows = foreach ($d in @($Items)) {
+        if ($d -and $d.AttachedToDesktop -and -not [string]::IsNullOrWhiteSpace([string]$d.DeviceId)) {
+            [pscustomobject]@{ Number = (Get-GdiDisplayNumber ([string]$d.GdiName)); Index = $index; Display = $d }
+        }
+        $index++
+    }
+    return @($rows | Sort-Object Number, Index | ForEach-Object { $_.Display })
+}
+
+function Get-AutoRoleAssignment($Items, [string[]]$InputCapableIds = @()) {
+    # Pure logic. Monitor 1 (First) is the display that is switched to HDMI for the console and is the
+    # Windows primary in PC mode; Monitor 2 (Second) is the one that stays on ("show only on 2").
+    #  1) the single display whose DDC/CI reports both DisplayPort and HDMI inputs is Monitor 1;
+    #  2) otherwise the lowest Windows display number is Monitor 1.
+    $ordered = @(Get-OrderedAttachedDisplays $Items)
+    if ($ordered.Count -lt 2) { return [pscustomobject]@{ First = $null; Second = $null; Method = 'need-two-active-displays' } }
+    $capable = @($ordered | Where-Object { $InputCapableIds -contains [string]$_.DeviceId })
+    if ($capable.Count -eq 1) { $first = $capable[0]; $method = 'ddc-input-capability' }
+    else { $first = $ordered[0]; $method = 'display-number' }
+    $second = @($ordered | Where-Object { [string]$_.DeviceId -ne [string]$first.DeviceId })[0]
+    return [pscustomobject]@{ First = $first; Second = $second; Method = $method }
+}
+
+function Resolve-PCDSDisplay($Items, [string]$FriendlyName, [string]$DeviceId, [string]$ExcludeDeviceId = '') {
+    # Pure resolver (no Windows calls). Returns Display plus how it was matched:
+    #   DeviceId  - exact physical Monitor ID (preferred; attached entry wins)
+    #   Name      - the saved model name matches exactly one display by case-insensitive exact name (device ID changed after reconnect)
+    #   Ambiguous - several displays match the saved model name; never guess between them
+    #   None      - nothing matches
+    $pool = @($Items | Where-Object { $_ -and (-not $ExcludeDeviceId -or -not $_.DeviceId -or -not ([string]$_.DeviceId).Equals($ExcludeDeviceId, [StringComparison]::OrdinalIgnoreCase)) })
     if (-not [string]::IsNullOrWhiteSpace($DeviceId)) {
-        $matches = @($items | Where-Object { $_.DeviceId -and $_.DeviceId.Equals($DeviceId, [StringComparison]::OrdinalIgnoreCase) })
-        if ($matches.Count -gt 0) {
-            return ($matches | Sort-Object @{ Expression = { if ($_.AttachedToDesktop) { 0 } else { 1 } } } | Select-Object -First 1)
+        $byId = @($pool | Where-Object { $_.DeviceId -and ([string]$_.DeviceId).Equals($DeviceId, [StringComparison]::OrdinalIgnoreCase) })
+        if ($byId.Count -gt 0) {
+            $best = $byId | Sort-Object @{ Expression = { if ($_.AttachedToDesktop) { 0 } else { 1 } } } | Select-Object -First 1
+            return [pscustomobject]@{ Display = $best; Match = 'DeviceId' }
         }
     }
-    # A GDI alias is only safe when combined with the exact monitor model name.
-    if ($GdiName -and $FriendlyName) {
-        $match = $items | Where-Object { $_.GdiName -eq $GdiName -and $_.FriendlyName -eq $FriendlyName } | Select-Object -First 1
-        if ($match) { return $match }
+    if (-not [string]::IsNullOrWhiteSpace($FriendlyName)) {
+        $byName = @($pool | Where-Object { $_.FriendlyName -and ([string]$_.FriendlyName).Equals($FriendlyName, [StringComparison]::OrdinalIgnoreCase) })
+        if ($byName.Count -eq 1) { return [pscustomobject]@{ Display = $byName[0]; Match = 'Name' } }
+        if ($byName.Count -gt 1) { return [pscustomobject]@{ Display = $null; Match = 'Ambiguous' } }
     }
-    if ($FriendlyName) {
-        $matches = @($items | Where-Object { $_.FriendlyName -like "*$FriendlyName*" })
-        if ($matches.Count -eq 1) { return $matches[0] }
+    return [pscustomobject]@{ Display = $null; Match = 'None' }
+}
+
+function Find-SelectedDisplay([string]$FriendlyName, [string]$DeviceId, [string]$GdiName) {
+    # GdiName is kept for call-site compatibility only: DISPLAYn aliases are reassigned by Windows and
+    # cannot tell two identical monitor models apart, so they are never used to pick a monitor.
+    $resolved = Resolve-PCDSDisplay @(Get-Displays) $FriendlyName $DeviceId
+    if ($resolved.Match -eq 'Ambiguous') {
+        $warning = 'Ambiguous monitor identity for saved model "' + $FriendlyName + '": several displays match; none was selected.'
+        if ($warning -ne $script:LastIdentityWarning) { Write-AppLog $warning; $script:LastIdentityWarning = $warning }
     }
-    return $null
+    return $resolved.Display
 }
 
 function Test-DisplayAttached([string]$FriendlyName, [string]$DeviceId, [string]$GdiName) {
@@ -2648,7 +2832,7 @@ function Wait-DisplayAttached([string]$FriendlyName, [string]$DeviceId, [string]
     return $false
 }
 
-function Save-PCLayout([switch]$Force) {
+function Save-PCLayout([switch]$Force, [switch]$AutoConfirm) {
     Set-WorkflowStep 1 'بررسی وضعیت دو نمایشگر' 'تأیید فعال بودن هر دو نمایشگر در Windows.'
     $asus = Find-SelectedDisplay $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
     $secondary = Find-SelectedDisplay $script:Settings.SecondaryFriendlyName $script:Settings.SecondaryDeviceId $script:Settings.SecondaryGdiName
@@ -2666,7 +2850,7 @@ function Save-PCLayout([switch]$Force) {
         Set-WorkflowStep 2 'تأیید ورودی DisplayPort' 'بررسی VCP و در صورت نیاز تأیید تصویری ورودی PC.'
         $expectedDpValue = Convert-InputCodeToValue ([string]$script:Settings.DisplayPortInputValue)
         $currentInputInfo = Wait-MonitorInputValue $asus.FriendlyName $asus.DeviceId $asus.GdiName $expectedDpValue 2500
-        if (-not (Confirm-InputSwitch 'DP' $asus.FriendlyName $asus.DeviceId $currentInputInfo -ForceVisualConfirmation)) {
+        if (-not (Confirm-InputSwitch 'DP' $asus.FriendlyName $asus.DeviceId $currentInputInfo -ForceVisualConfirmation -AcceptExactReadback:$AutoConfirm)) {
             throw 'ورودی فعلی نمایشگر به‌عنوان DisplayPort تأیید نشد؛ چیدمان PC ذخیره نشد.'
         }
     }
@@ -2702,23 +2886,29 @@ function Refresh-MonitorUi {
     $script:AsusCombo.ItemsSource = $items
     $script:SecondaryCombo.ItemsSource = $items
 
-    $asusSelection = $null
-    if ($script:Settings.AsusDeviceId) { $asusSelection = $items | Where-Object { $_.DeviceId -eq $script:Settings.AsusDeviceId } | Select-Object -First 1 }
-    if (-not $asusSelection -and $script:Settings.AsusFriendlyName) { $asusSelection = $items | Where-Object { $_.FriendlyName -like "*$($script:Settings.AsusFriendlyName)*" } | Select-Object -First 1 }
-    if (-not $asusSelection) { $asusSelection = $items | Where-Object { $_.AttachedToDesktop } | Select-Object -First 1 }
+    # Resolve the SAVED identities. A saved monitor that is missing or ambiguous is left alone: it is
+    # never replaced by another display, because that would silently re-bind the role and wipe the
+    # layout/input calibration whenever a monitor is temporarily unplugged.
+    $asusSaved = [bool]($script:Settings.AsusDeviceId -or $script:Settings.AsusFriendlyName)
+    $asusResolved = Resolve-PCDSDisplay $items ([string]$script:Settings.AsusFriendlyName) ([string]$script:Settings.AsusDeviceId)
+    $asusSelection = $asusResolved.Display
+    if (-not $asusSelection -and -not $asusSaved) { $asusSelection = @(Get-OrderedAttachedDisplays $items)[0] }   # first run only: lowest Windows display number
     if ($asusSelection) { $script:AsusCombo.SelectedItem = $asusSelection }
 
-    $secondarySelection = $null
-    if ($script:Settings.SecondaryDeviceId) { $secondarySelection = $items | Where-Object { $_.DeviceId -eq $script:Settings.SecondaryDeviceId } | Select-Object -First 1 }
-    if (-not $secondarySelection -and $script:Settings.SecondaryFriendlyName) { $secondarySelection = $items | Where-Object { $_.FriendlyName -like "*$($script:Settings.SecondaryFriendlyName)*" } | Select-Object -First 1 }
-    if (-not $secondarySelection -and $asusSelection) {
-        $secondarySelection = $items | Where-Object {
-            $_.AttachedToDesktop -and
-            (([string]$asusSelection.DeviceId -and $_.DeviceId -ne $asusSelection.DeviceId) -or
-             (-not [string]$asusSelection.DeviceId -and $_.GdiName -ne $asusSelection.GdiName))
-        } | Select-Object -First 1
+    $secondarySaved = [bool]($script:Settings.SecondaryDeviceId -or $script:Settings.SecondaryFriendlyName)
+    $excludeId = if ($asusSelection) { [string]$asusSelection.DeviceId } else { [string]$script:Settings.AsusDeviceId }
+    $secondaryResolved = Resolve-PCDSDisplay $items ([string]$script:Settings.SecondaryFriendlyName) ([string]$script:Settings.SecondaryDeviceId) $excludeId
+    $secondarySelection = $secondaryResolved.Display
+    if (-not $secondarySelection -and -not $secondarySaved -and $asusSelection) {
+        $secondarySelection = @(Get-OrderedAttachedDisplays $items | Where-Object { [string]$_.DeviceId -ne [string]$asusSelection.DeviceId })[0]   # first run only
     }
     if ($secondarySelection) { $script:SecondaryCombo.SelectedItem = $secondarySelection }
+    foreach ($pair in @(@('first', $asusSaved, $asusSelection, $asusResolved), @('second', $secondarySaved, $secondarySelection, $secondaryResolved))) {
+        if ($pair[1] -and -not $pair[2]) {
+            $warning = 'The saved ' + $pair[0] + ' monitor is not currently identifiable (' + $pair[3].Match + '); saved settings were kept unchanged.'
+            if ($warning -ne $script:LastIdentityWarning) { Write-AppLog $warning; $script:LastIdentityWarning = $warning }
+        }
+    }
 
     $identityChanged = $false
     if ($asusSelection) {
@@ -2960,6 +3150,30 @@ function Read-SelectedDdc {
         $script:DdcState.Foreground = [Windows.Media.Brushes]::Orange
         Write-AppLog ('DDC/CI read failed: ' + $info.Error)
     }
+}
+
+function Invoke-InputSwitchWithRetry($Display, [uint32]$Value, [string]$FriendlyName, [string]$DeviceId, [int]$Attempts = 3) {
+    # Some monitors ignore the first DDC/CI command right after their output was re-enabled. Re-send up to
+    # $Attempts times and return as soon as the monitor itself reports the requested input.
+    $check = $null
+    $lastError = $null
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        try {
+            $lastError = $null
+            $null = Set-MonitorInputSource $Display.DeviceId $Display.GdiName $Value
+            $check = Wait-MonitorInputValue $FriendlyName $DeviceId $Display.GdiName $Value $(if ($attempt -eq 1) { 4200 } else { 3000 })
+            if ($check -and $check.Verified) { break }
+        } catch {
+            $lastError = $_
+            Write-AppLog ('Input command attempt ' + $attempt + ' failed: ' + $_.Exception.Message)
+        }
+        if ($attempt -lt $Attempts) {
+            Write-AppLog ('The monitor has not reported input 0x{0:X2} yet; re-sending (attempt {1} of {2}).' -f $Value, ($attempt + 1), $Attempts)
+            Invoke-WorkflowYield 1500
+        }
+    }
+    if (-not $check -and $lastError) { throw $lastError }
+    return $check
 }
 
 function Invoke-InputTest([string]$Mode) {
@@ -3462,6 +3676,7 @@ function Invoke-ScreenSwitchCore([string]$Mode) {
                         if (Test-Path -LiteralPath $PcLayoutPath) { $null = Invoke-ExternalTool $tool @('/LoadConfig', $PcLayoutPath) }
                     }
                 } catch { $rollback.Add('بازیابی اضطراری چیدمان: ' + $_.Exception.Message) }
+                Restore-FirstMonitorPrimaryAfterLayoutLoad $preSwitchSnapshot $rollback 'Console MODE rollback'
             }
             $rollbackVerified = (Test-DisplayAttached $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName) -and
                                 (Test-DisplayAttached $script:Settings.SecondaryFriendlyName $script:Settings.SecondaryDeviceId $script:Settings.SecondaryGdiName)
@@ -3535,8 +3750,21 @@ function Invoke-ScreenSwitchCore([string]$Mode) {
             Update-UiNow
             Set-WorkflowStep 6 'تعویض ورودی به DisplayPort' 'ارسال فرمان ورودی PC و بررسی پاسخ مانیتور.'
             $inputAttempted = $true
-            $null = Set-MonitorInputSource $current.DeviceId $current.GdiName $dpValue
-            $dpCheck = Wait-MonitorInputValue $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $current.GdiName $dpValue 4200
+            if ($usedLegacyRecovery) { Invoke-WorkflowYield 1500 }   # let DDC/CI come up after the output was re-enabled
+            $dpCheck = Invoke-InputSwitchWithRetry $current $dpValue $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId
+            if (-not ($dpCheck -and $dpCheck.Verified) -and -not $usedLegacyRecovery -and (Test-Path -LiteralPath $PcLayoutPath)) {
+                # Both outputs looked active but the monitor never reported DisplayPort: its DDC/CI link is stale.
+                # Replay the saved PC layout once to force a clean re-enumeration, then try again.
+                Write-AppLog 'PC MODE: the monitor did not report DisplayPort after several attempts; replaying the saved PC layout once to re-establish DDC/CI.'
+                $null = Invoke-ExternalTool $tool @('/LoadConfig', $PcLayoutPath)
+                $null = Wait-PCDisplayPair 10000
+                Invoke-WorkflowYield 1500
+                $refound = Find-SelectedDisplay $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
+                if ($refound -and $refound.AttachedToDesktop) {
+                    $current = $refound
+                    $dpCheck = Invoke-InputSwitchWithRetry $current $dpValue $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId 2
+                }
+            }
             if (-not (Confirm-InputSwitch 'DP' $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $dpCheck)) {
                 throw ('ورودی DisplayPort از نظر تصویری تأیید نشد. مقدار خام گزارش‌شده: ' + [string]$dpCheck.CurrentValueHex + '؛ تنظیمات ویندوز و درایور گرافیک در مسیر عادی تغییر داده نمی‌شوند.')
             }
@@ -3634,6 +3862,7 @@ function Invoke-ScreenSwitchCore([string]$Mode) {
                         $null = Invoke-ExternalTool $tool @('/LoadConfig', $PcLayoutPath)
                     }
                 } catch { $rollback.Add('بازیابی اضطراری چیدمان: ' + $_.Exception.Message) }
+                Restore-FirstMonitorPrimaryAfterLayoutLoad $preSwitchSnapshot $rollback 'PC MODE rollback'
             }
 
             $asusRestoredState = Test-DisplayAttached $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
@@ -3662,7 +3891,7 @@ function Invoke-ScreenSwitch([string]$Mode) {
     $script:SwitchInProgress = $true
     if ($script:BtnPcMode) { $script:BtnPcMode.IsEnabled = $false }
     if ($script:BtnPs5Mode) { $script:BtnPs5Mode.IsEnabled = $false }
-    $title = if ($Mode -eq 'PS5') { 'در حال فعال‌سازی Console MODE' } else { 'در حال بازیابی PC MODE' }
+    $title = if ($Mode -eq 'PS5') { (ConvertTo-LocalizedRuntimeText 'در حال فعال‌سازی Console MODE') } else { (ConvertTo-LocalizedRuntimeText 'در حال بازیابی PC MODE') }
     Start-WorkflowProgress $title 10
     try {
         Invoke-ScreenSwitchCore $Mode
@@ -3693,7 +3922,7 @@ function Set-WorkflowStep([int]$Step, [string]$Title, [string]$Description) {
     $safeStep = [Math]::Max(1, [Math]::Min($total, $Step))
     if ([int]$script:WorkflowCurrentStep -gt 0 -and $safeStep -lt [int]$script:WorkflowCurrentStep) { return }
     $script:WorkflowCurrentStep = $safeStep
-    Set-UiTextBlockText $script:BusyStepCounter ('مرحله {0} از {1}' -f $safeStep, $total)
+    Set-UiTextBlockText $script:BusyStepCounter ($(if ($script:Settings.UiLanguage -eq 'fa-IR') { 'مرحله {0} از {1}' } else { 'Step {0} of {1}' }) -f $safeStep, $total)
     Set-UiTextBlockText $script:BusyStepTitle $Title
     Set-UiTextBlockText $script:BusyStepDescription $Description
     $percent = [Math]::Round(($safeStep / $total) * 100)
@@ -3764,6 +3993,87 @@ function Invoke-UiTask([string]$Title, [string[]]$StepTitles, [scriptblock]$Acti
         Show-Message $_.Exception.Message 'PCDisplaySwitch · عملیات ناموفق بود' 'OK' 'Error' | Out-Null
     }
 }
+function Set-InputConfirmationFromReadback([string]$Mode, [string]$DeviceId, $Readback) {
+    # Records a confirmation ONLY when the monitor itself reported the exact expected value through the
+    # full-width DXVA2 read-back. ControlMyMonitor's one-byte exit code and any mismatch never qualify.
+    if (-not ($Readback -and $Readback.Verified -and [string]$Readback.Backend -eq 'DXVA2-full-DWORD')) { return $false }
+    if ([string]::IsNullOrWhiteSpace($DeviceId)) { return $false }
+    if (-not ([string]$script:Settings.InputVisualConfirmationDeviceId).Equals($DeviceId, [StringComparison]::OrdinalIgnoreCase)) {
+        Clear-InputVisualConfirmations 'physical monitor identity changed before automatic confirmation.'
+        $script:Settings.InputVisualConfirmationDeviceId = $DeviceId
+    }
+    $stamp = (Get-Date).ToString('o')
+    if ($Mode -eq 'DP') {
+        $script:Settings.DisplayPortVisualConfirmedCode = [string]$script:Settings.DisplayPortInputValue
+        $script:Settings.DisplayPortVisualConfirmedAt = $stamp
+        $script:Settings.DisplayPortConfirmMethod = 'readback'
+    } else {
+        $script:Settings.HdmiVisualConfirmedCode = [string]$script:Settings.HdmiInputValue
+        $script:Settings.HdmiVisualConfirmedAt = $stamp
+        $script:Settings.HdmiConfirmMethod = 'readback'
+    }
+    $script:Settings.InputValuesConfirmed = $true
+    $script:Settings.InputMappingReviewed = [bool]((Test-InputVisualConfirmation 'DP' $DeviceId) -and (Test-InputVisualConfirmation 'HDMI' $DeviceId))
+    Save-Settings
+    Write-AppLog ($Mode + ' input was confirmed automatically by exact DXVA2 read-back (' + [string]$Readback.CurrentValueHex + ') for device ID ' + $DeviceId + '.')
+    return $true
+}
+
+function Get-AutoInputCandidates([uint32[]]$SupportedValues, $LiveRead, [string]$OldDp, [bool]$OldDpConfirmed, [string]$OldHdmi, [bool]$OldHdmiConfirmed) {
+    # Pure selection logic. Evidence order: monitor-reported capabilities, then the live value the monitor
+    # reports for the PC input that is on screen right now, then a previously confirmed code; the MCCS
+    # standard HDMI-1 code (0x11) is used only when the monitor reports no capability list at all.
+    $values = @($SupportedValues)
+    $dp = $null; $hdmi = $null; $dpWhy = ''; $hdmiWhy = ''
+    $liveValue = if ($LiveRead -and $LiveRead.Readable) { [uint32]$LiveRead.Value } else { $null }
+    if ($values -contains [uint32]0x0F) { $dp = [uint32]0x0F; $dpWhy = 'reported DisplayPort-1 capability' }
+    elseif ($null -ne $liveValue -and $liveValue -in @([uint32]0x0F, [uint32]0x10) -and ($values.Count -eq 0 -or $values -contains $liveValue)) { $dp = $liveValue; $dpWhy = 'live read-back of the active PC input' }
+    elseif ($OldDp -match '^(?i:0x)[0-9a-f]{1,2}$' -and $OldDpConfirmed) { $dp = [uint32][Convert]::ToUInt32($OldDp.Substring(2), 16); $dpWhy = 'previously confirmed code' }
+    if ($values -contains [uint32]0x11) { $hdmi = [uint32]0x11; $hdmiWhy = 'reported HDMI-1 capability' }
+    elseif ($values -contains [uint32]0x12) { $hdmi = [uint32]0x12; $hdmiWhy = 'reported HDMI-2 capability' }
+    elseif ($OldHdmi -match '^(?i:0x)[0-9a-f]{1,2}$' -and $OldHdmiConfirmed) { $hdmi = [uint32][Convert]::ToUInt32($OldHdmi.Substring(2), 16); $hdmiWhy = 'previously confirmed code' }
+    elseif ($values.Count -eq 0) { $hdmi = [uint32]0x11; $hdmiWhy = 'MCCS standard HDMI-1 code (monitor reports no capability list)' }
+    if ($null -ne $dp -and $null -ne $hdmi -and $dp -eq $hdmi) { $hdmi = $null; $hdmiWhy = '' }
+    return [pscustomobject]@{ Dp = $dp; Hdmi = $hdmi; DpWhy = $dpWhy; HdmiWhy = $hdmiWhy }
+}
+
+function Invoke-AutoHdmiVerification {
+    # Switches the monitor to HDMI and ALWAYS back to DisplayPort, confirming HDMI only from an exact
+    # DXVA2 read-back. If the display detaches or the monitor cannot report the value, HDMI stays unconfirmed.
+    $result = [pscustomobject]@{ Attempted = $false; Confirmed = $false; Restored = $false; Detail = '' }
+    $asus = Find-SelectedDisplay $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
+    if (-not $asus -or -not $asus.AttachedToDesktop) { $result.Detail = 'input display not active'; return $result }
+    if (-not (Test-InputVisualConfirmation 'DP' $asus.DeviceId)) { $result.Detail = 'DP input is not confirmed'; return $result }
+    $dpValue = Convert-InputCodeToValue ([string]$script:Settings.DisplayPortInputValue)
+    $hdmiValue = Convert-InputCodeToValue ([string]$script:Settings.HdmiInputValue)
+    $hdmiReadback = $null
+    $result.Attempted = $true
+    try {
+        $null = Set-MonitorInputSource $asus.DeviceId $asus.GdiName ([uint32]$hdmiValue)
+        $hdmiReadback = Wait-MonitorInputValue $asus.FriendlyName $asus.DeviceId $asus.GdiName ([uint32]$hdmiValue) 3500
+    } catch {
+        $result.Detail = $_.Exception.Message
+        Write-AppLog ('Automatic HDMI test could not switch the input: ' + $_.Exception.Message)
+    } finally {
+        for ($attempt = 1; $attempt -le 2 -and -not $result.Restored; $attempt++) {
+            try {
+                $null = Set-MonitorInputSource $asus.DeviceId $asus.GdiName ([uint32]$dpValue)
+                $back = Wait-MonitorInputValue $asus.FriendlyName $asus.DeviceId $asus.GdiName ([uint32]$dpValue) 7000
+                $result.Restored = [bool]$back.Verified
+            } catch { Write-AppLog ('Automatic HDMI test: return to DisplayPort attempt ' + $attempt + ' failed: ' + $_.Exception.Message) }
+        }
+    }
+    if (-not $result.Restored) {
+        $restoreMessage = 'the monitor did not return to DisplayPort; HDMI confirmation was withheld'
+        if ($result.Detail) { $result.Detail += ' ' + $restoreMessage } else { $result.Detail = $restoreMessage }
+        Write-AppLog ('Automatic HDMI test: ' + $restoreMessage)
+        return $result
+    }
+    if ($hdmiReadback -and (Set-InputConfirmationFromReadback 'HDMI' $asus.DeviceId $hdmiReadback)) { $result.Confirmed = $true }
+    elseif (-not $result.Detail) { $result.Detail = 'the monitor did not report the HDMI value through DDC/CI' }
+    return $result
+}
+
 function Invoke-AutoConfigure {
     if ($script:WorkflowActive -or $script:SwitchInProgress) { return }
     $steps = @(
@@ -3774,12 +4084,37 @@ function Invoke-AutoConfigure {
         'خواندن قابلیت‌های ورودی نمایشگر',
         'انتخاب کدهای کاندید DP و HDMI',
         'تأیید تصویر فعلی PC و ذخیره چیدمان بازیابی',
+        'تأیید خودکار ورودی HDMI با بازخوانی DDC/CI',
         'ثبت نتیجه و نمایش تأیید فیزیکی باقی‌مانده'
     )
     Start-WorkflowProgress 'پیکربندی خودکار PCDisplaySwitch' $steps.Count
     try {
         Set-WorkflowStep 1 $steps[0] 'در حال اسکن دستگاه‌های متصل به Windows.'
         Refresh-MonitorUi
+        # Decide which physical display is Monitor 1 (console/HDMI, PC primary) and which is Monitor 2.
+        $activeItems = @(Get-Displays | Where-Object { $_.AttachedToDesktop })
+        $capableIds = New-Object System.Collections.Generic.List[string]
+        foreach ($candidate in $activeItems) {
+            try {
+                $probe = [PCDisplaySwitchNative.Native]::ReadInputInfo([string]$candidate.GdiName)
+                if ($probe.Available) {
+                    $probeValues = @($probe.SupportedValues | ForEach-Object { [uint32]$_ })
+                    if (($probeValues -contains [uint32]0x0F) -and (($probeValues -contains [uint32]0x11) -or ($probeValues -contains [uint32]0x12))) { $capableIds.Add([string]$candidate.DeviceId) }
+                }
+            } catch { Write-AppLog ('Auto Configure could not probe DDC/CI capabilities of ' + [string]$candidate.GdiName + ': ' + $_.Exception.Message) }
+        }
+        $assignment = Get-AutoRoleAssignment $activeItems $capableIds.ToArray()
+        $rolesAssigned = $false
+        if ($assignment.First -and $assignment.Second) {
+            $firstItem = @($script:AsusCombo.ItemsSource | Where-Object { [string]$_.DeviceId -eq [string]$assignment.First.DeviceId } | Select-Object -First 1)
+            $secondItem = @($script:SecondaryCombo.ItemsSource | Where-Object { [string]$_.DeviceId -eq [string]$assignment.Second.DeviceId } | Select-Object -First 1)
+            if ($firstItem.Count -gt 0 -and $secondItem.Count -gt 0) {
+                $script:AsusCombo.SelectedItem = $firstItem[0]
+                $script:SecondaryCombo.SelectedItem = $secondItem[0]
+                $rolesAssigned = $true
+                Write-AppLog ('Auto Configure roles (' + $assignment.Method + '): Monitor 1 = ' + [string]$assignment.First.FriendlyName + ' (' + [string]$assignment.First.GdiName + '); Monitor 2 = ' + [string]$assignment.Second.FriendlyName + ' (' + [string]$assignment.Second.GdiName + ').')
+            }
+        }
         $asus = $script:AsusCombo.SelectedItem
         $secondary = $script:SecondaryCombo.SelectedItem
         if (-not $asus) { throw 'نمایشگر دارای ورودی قابل‌تغییر انتخاب نشده است. آن را در فهرست نمایشگرها انتخاب کن.' }
@@ -3789,6 +4124,11 @@ function Invoke-AutoConfigure {
         Set-WorkflowStep 3 $steps[2] 'هر دو نمایشگر باید در حالت عادی PC به دسکتاپ ویندوز متصل باشند.'
         if (-not $asus.AttachedToDesktop -or -not $secondary.AttachedToDesktop) { throw 'برای پیکربندی خودکار، ابتدا هر دو نمایشگر را در Windows فعال کن و PC MODE را بازیابی کن.' }
         Save-DeviceSelections
+        # Console MODE leaves only Monitor 2 active ("show only on 2"); Monitor 1 is detached after HDMI is selected.
+        $script:Settings.StrictSecondScreenOnly = $true
+        $script:Settings.StrictSecondScreenOnlyExplicit = $true
+        $script:ChkStrictSecondScreenOnly.IsChecked = $true
+        Save-Settings
         Set-WorkflowStep 4 $steps[3] 'در حال دریافت و اعتبارسنجی وابستگی‌های رسمی در صورت نیاز.'
         $helpers = Ensure-SwitchTools
         Set-WorkflowStep 5 $steps[4] 'در حال خواندن VCP 0x60. این مرحله ورودی نمایشگر را تغییر نمی‌دهد.'
@@ -3803,12 +4143,12 @@ function Invoke-AutoConfigure {
         $oldHdmi = [string]$script:Settings.HdmiInputValue
         $oldDpConfirmed = Test-InputVisualConfirmation 'DP' $script:Settings.AsusDeviceId
         $oldHdmiConfirmed = Test-InputVisualConfirmation 'HDMI' $script:Settings.AsusDeviceId
-        $dpValue = $null
-        $hdmiValue = $null
-        if ($values -contains [uint32]0x0F) { $dpValue = [uint32]0x0F }
-        elseif ($oldDp -match '^(?i:0x)[0-9a-f]{1,2}$' -and $oldDpConfirmed) { $dpValue = Convert-InputCodeToValue $oldDp }
-        if ($values -contains [uint32]0x11) { $hdmiValue = [uint32]0x11 }
-        elseif ($oldHdmi -match '^(?i:0x)[0-9a-f]{1,2}$' -and $oldHdmiConfirmed) { $hdmiValue = Convert-InputCodeToValue $oldHdmi }
+        $live = Get-NativeMonitorInputValue $asus.FriendlyName $asus.DeviceId $asus.GdiName
+        $candidates = Get-AutoInputCandidates $values $live $oldDp $oldDpConfirmed $oldHdmi $oldHdmiConfirmed
+        $dpValue = $candidates.Dp
+        $hdmiValue = $candidates.Hdmi
+        if ($null -ne $dpValue) { Write-AppLog ('Auto Configure DP code 0x{0:X2}: {1}.' -f $dpValue, $candidates.DpWhy) }
+        if ($null -ne $hdmiValue) { Write-AppLog ('Auto Configure HDMI code 0x{0:X2}: {1}.' -f $hdmiValue, $candidates.HdmiWhy) }
 
         if ($null -ne $dpValue) {
             $dpItem = @($script:DpCombo.ItemsSource | Where-Object { [uint32]$_.Value -eq $dpValue } | Select-Object -First 1)
@@ -3843,11 +4183,11 @@ function Invoke-AutoConfigure {
         if ($null -ne $dpValue -and $script:Settings.InputValuesConfirmed) {
             Set-WorkflowStep 7 $steps[6] 'ورودی کاندید DP خوانده می‌شود و فقط پس از تأیید اینکه دسکتاپ PC واقعاً روی نمایشگر ورودی دیده می‌شود، فایل بازیابی ذخیره خواهد شد.'
             try {
-                Save-PCLayout -Force
+                Save-PCLayout -Force -AutoConfirm
                 $null = Save-PCWindowLayout
                 $layoutSaved = [bool]$script:Settings.PclayoutSaved
                 if (-not $layoutSaved) { throw 'Windows PC layout was not marked as saved after the save operation.' }
-                Write-AppLog 'Auto Configure saved the PC display topology and window layout after a fresh physical DP confirmation.'
+                Write-AppLog 'Auto Configure saved the PC display topology and window layout after the DisplayPort input was confirmed.'
             } catch {
                 $script:Settings.PclayoutSaved = $false
                 Save-Settings
@@ -3856,20 +4196,51 @@ function Invoke-AutoConfigure {
         } else {
             Set-WorkflowStep 7 $steps[6] 'کد DP هنوز قابل اتکا نیست؛ ذخیره خودکار چیدمان به زمان تأیید ورودی PC موکول شد.'
         }
-        Set-WorkflowStep 8 $steps[7] 'تنظیمات ذخیره شد؛ فقط تأیید فیزیکی ورودی HDMI و تصویر کنسول باقی مانده است.'
+
+        # Section 2, HDMI: only after the DP input is confirmed AND the recovery layout exists on disk.
+        $hdmiResult = [pscustomobject]@{ Attempted = $false; Confirmed = $false; Restored = $true; Detail = '' }
+        $dpConfirmedNow = [bool](Test-InputVisualConfirmation 'DP' $script:Settings.AsusDeviceId)
+        if ($null -ne $hdmiValue -and $dpConfirmedNow -and $layoutSaved -and -not (Test-InputVisualConfirmation 'HDMI' $script:Settings.AsusDeviceId)) {
+            Set-WorkflowStep 8 $steps[7] 'ورودی مانیتور برای چند ثانیه به HDMI می‌رود و فوراً به DisplayPort برمی‌گردد؛ تأیید فقط با بازخوانی دقیق DDC/CI انجام می‌شود.'
+            $consent = Show-Message 'برای تکمیل خودکار بخش ۲، برنامه ورودی مانیتور را چند ثانیه به HDMI می‌برد و دوباره به DisplayPort برمی‌گرداند. ممکن است تصویر چند ثانیه سیاه شود یا پنجره‌ها جابه‌جا شوند. ادامه بدهم؟' 'PCDisplaySwitch · آزمون خودکار HDMI' 'YesNo' 'Warning'
+            if ($consent -eq [System.Windows.MessageBoxResult]::Yes) {
+                $hdmiResult = Invoke-AutoHdmiVerification
+                if ($hdmiResult.Attempted) {
+                    if (-not (Wait-PCDisplayPair 12000) -and (Test-Path -LiteralPath $PcLayoutPath)) {
+                        $toolPath = Get-MultiMonitorToolPath
+                        if ($toolPath) { $null = Invoke-ExternalTool $toolPath @('/LoadConfig', $PcLayoutPath); $null = Wait-PCDisplayPair 9000 }
+                    }
+                    try { Enable-FirstMonitorPrimary 'Auto Configure' | Out-Null } catch { Write-AppLog ('Auto Configure could not re-assert the first monitor as primary: ' + $_.Exception.Message) }
+                }
+            } else {
+                $hdmiResult.Detail = 'declined'
+            }
+        } else {
+            Set-WorkflowStep 8 $steps[7] 'آزمون HDMI نیازی به اجرا نداشت یا شرط‌های ایمنی آن برقرار نبود.'
+        }
+        $script:Settings.InputMappingReviewed = [bool]((Test-InputVisualConfirmation 'DP' $script:Settings.AsusDeviceId) -and (Test-InputVisualConfirmation 'HDMI' $script:Settings.AsusDeviceId))
+        Save-Settings
+        Set-WorkflowStep 9 $steps[8] 'تنظیمات ذخیره شد؛ فقط تأیید فیزیکی ورودی HDMI و تصویر کنسول باقی مانده است.'
         Refresh-MonitorUi
         Complete-WorkflowProgress $true
         $missingCodes = @()
         if ($null -eq $dpValue) { $missingCodes += 'DisplayPort' }
         if ($null -eq $hdmiValue) { $missingCodes += 'HDMI' }
         $message = "پیکربندی خودکار دستگاه‌ها انجام شد.`r`n`r`nشناسه‌های فیزیکی دو نمایشگر و ابزارهای لازم بررسی شدند. کدهای ورودی فقط در صورت گزارش مانیتور یا وجود کالیبراسیون معتبر قبلی انتخاب شدند."
+        $message += "`r`n`r`nنقش‌ها: مانیتور ۱ (کنسول/HDMI؛ در PC نمایشگر اصلی): " + [string]$asus.FriendlyName + ' (' + [string]$asus.GdiName + ')' + '؛ مانیتور ۲ (فقط روی ۲ در حالت کنسول): ' + [string]$secondary.FriendlyName + ' (' + [string]$secondary.GdiName + ').'
         if ($missingCodes.Count -gt 0) { $message += "`r`n`r`nکد این ورودی‌ها خودکار مشخص نشد: " + ($missingCodes -join '، ') + '. در صورت نیاز کد صحیح را دستی وارد کن؛ مقدار حدسی ذخیره نشده است.' }
         if ($layoutSaved) {
             $message += "`r`n`r`nچیدمان PC و موقعیت پنجره‌ها پس از تأیید تصویر واقعی DisplayPort به‌صورت خودکار ذخیره شدند."
         } else {
             $message += "`r`n`r`nچیدمان PC هنوز ذخیره نشده است؛ پس از انتخاب فیزیکی DisplayPort و مشاهده تصویر PC، دکمه ذخیره چیدمان را اجرا کن."
         }
-        $message += "`r`n`r`nبرای فعال‌شدن تعویض پروفایل، تست HDMI را هم اجرا کن و فقط وقتی تصویر کنسول را واقعاً روی نمایشگر ورودی می‌بینی گزینه Yes را بزن."
+        if ($script:Settings.InputMappingReviewed) {
+            $message += "`r`n`r`nهر دو ورودی DP و HDMI با بازخوانی دقیق DDC/CI تأیید شدند؛ بخش ۲ کامل است و تعویض پروفایل مجاز است."
+        } elseif ($hdmiResult.Attempted -and -not $hdmiResult.Restored) {
+            $message += "`r`n`r`nبازگشت خودکار ورودی به DisplayPort تأیید نشد. اگر تصویر PC نمی‌بینی، ورودی را از منوی فیزیکی مانیتور روی DisplayPort بگذار یا Recover-PC-Display.ps1 را اجرا کن."
+        } else {
+            $message += "`r`n`r`nمانیتور بازخوانی دقیق ورودی HDMI را گزارش نکرد، بنابراین فقط همین یک تأیید فیزیکی باقی مانده است: تست HDMI را اجرا کن و فقط وقتی تصویر کنسول را واقعاً روی نمایشگر ورودی می‌بینی گزینه Yes را بزن."
+        }
         Show-Message $message 'PCDisplaySwitch · پیکربندی اولیه' 'OK' 'Information' | Out-Null
     } catch {
         Complete-WorkflowProgress $false
@@ -3936,7 +4307,8 @@ function Set-UiTheme([string]$Theme, [switch]$NoSave) {
         $color = [System.Windows.Media.ColorConverter]::ConvertFromString($palette[$key])
         $Window.Resources[$key] = [System.Windows.Media.SolidColorBrush]::new($color)
     }
-    if ($script:ThemeButton) { $script:ThemeButton.Content = if ($isLight) { '☾' } else { '☀' } }
+    if ($script:ThemeSunIcon) { $script:ThemeSunIcon.Visibility = if ($isLight) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible } }
+    if ($script:ThemeMoonIcon) { $script:ThemeMoonIcon.Visibility = if ($isLight) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed } }
     $script:Settings.UiTheme = if ($isLight) { 'Light' } else { 'Dark' }
     if (-not $NoSave) { Save-Settings }
 }
@@ -4121,12 +4493,12 @@ function Initialize-GlobalHotkeys {
     finally { $script:HotkeysInitialized = $true }
 }
 
-[xml]$Xaml = @'
+$XamlText = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="PCDisplaySwitch" Width="1260" Height="850" MinWidth="1040" MinHeight="720"
         WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
-        Background="{DynamicResource AppBackgroundBrush}" Foreground="{DynamicResource MainTextBrush}" FlowDirection="RightToLeft" xml:lang="fa-IR" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Auto" RenderOptions.BitmapScalingMode="HighQuality" UseLayoutRounding="True" SnapsToDevicePixels="True" FontSize="13">
+        Background="{DynamicResource AppBackgroundBrush}" Foreground="{DynamicResource MainTextBrush}" FlowDirection="{{flow}}" xml:lang="{{lang}}" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Auto" RenderOptions.BitmapScalingMode="HighQuality" UseLayoutRounding="True" SnapsToDevicePixels="True" FontSize="13">
     <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="18" UseAeroCaptionButtons="False"/></shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <SolidColorBrush x:Key="AppBackgroundBrush" Color="#0A1020"/>
@@ -4232,7 +4604,7 @@ function Initialize-GlobalHotkeys {
         <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
             <Setter Property="Background" Value="{DynamicResource SecondaryButtonBackgroundBrush}"/><Setter Property="Foreground" Value="{DynamicResource SecondaryButtonForegroundBrush}"/>
         </Style>
-        <Style x:Key="LogListBox" TargetType="ListBox"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox"><ScrollViewer Focusable="False" Padding="{TemplateBinding Padding}" FlowDirection="LeftToRight" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter FlowDirection="RightToLeft" Margin="0,0,12,0" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/></ScrollViewer></ControlTemplate></Setter.Value></Setter></Style>
+        <Style x:Key="LogListBox" TargetType="ListBox"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox"><ScrollViewer Focusable="False" Padding="{TemplateBinding Padding}" FlowDirection="LeftToRight" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter FlowDirection="{{flow}}" Margin="0,0,12,0" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/></ScrollViewer></ControlTemplate></Setter.Value></Setter></Style>
         <Style x:Key="AppScrollBar" TargetType="ScrollBar">
             <Setter Property="Width" Value="10"/><Setter Property="Background" Value="{DynamicResource ScrollTrackBrush}"/><Setter Property="Foreground" Value="{DynamicResource ScrollThumbBrush}"/><Setter Property="MinWidth" Value="10"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Grid Background="Transparent" SnapsToDevicePixels="True"><Border Background="{DynamicResource ScrollTrackBrush}" CornerRadius="5" Margin="3,2"/><Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True" Focusable="False" Margin="0"><Track.DecreaseRepeatButton><RepeatButton Command="{x:Static ScrollBar.PageUpCommand}" Opacity="0" IsTabStop="False" Focusable="False"/></Track.DecreaseRepeatButton><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="ThumbBorder" Background="{DynamicResource ScrollThumbBrush}" CornerRadius="5" Margin="2"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource AccentBrush}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb><Track.IncreaseRepeatButton><RepeatButton Command="{x:Static ScrollBar.PageDownCommand}" Opacity="0" IsTabStop="False" Focusable="False"/></Track.IncreaseRepeatButton></Track></Grid><ControlTemplate.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Height" Value="10"/><Setter Property="Width" Value="Auto"/><Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
@@ -4286,9 +4658,35 @@ function Initialize-GlobalHotkeys {
                         <Border Margin="12,0,0,0" Padding="8,4" CornerRadius="7" Background="{DynamicResource PanelAltBackgroundBrush}" VerticalAlignment="Center"><TextBlock x:Name="VersionTextHeader" Text="1.0.2" FontSize="11" Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" FlowDirection="LeftToRight" TextAlignment="Left"/></Border>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="8,0,0,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <Button x:Name="ThemeButton" Style="{StaticResource WindowChromeButton}" Content="☾" FontSize="16" ToolTip="تغییر پوسته" AutomationProperties.Name="تغییر پوسته" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-                        <Button x:Name="MinButton" Style="{StaticResource WindowChromeButton}" Content="—" FontSize="17" ToolTip="کوچک‌کردن پنجره" AutomationProperties.Name="کوچک‌کردن پنجره" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-                        <Button x:Name="CloseButton" Style="{StaticResource CloseWindowChromeButton}" Content="×" FontSize="21" ToolTip="بستن PCDisplaySwitch" AutomationProperties.Name="بستن PCDisplaySwitch" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+<Button x:Name="LanguageButton" Style="{StaticResource WindowChromeButton}" ToolTip="{{ui.78}}" AutomationProperties.Name="{{ui.78}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                            <Viewbox Width="18" Height="18" Stretch="Uniform">
+                                <Canvas Width="24" Height="24">
+                                    <Ellipse Canvas.Left="3" Canvas.Top="3" Width="18" Height="18" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7"/>
+                                    <Path x:Name="LanguageIcon" Data="M12,3 C7.2,7.5 7.2,16.5 12,21 M12,3 C16.8,7.5 16.8,16.5 12,21 M3,12 H21" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+<Button x:Name="ThemeButton" Style="{StaticResource WindowChromeButton}" ToolTip="{{ui.00}}" AutomationProperties.Name="{{ui.00}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                            <Viewbox Width="18" Height="18" Stretch="Uniform">
+                                <Canvas Width="24" Height="24">
+                                    <Grid x:Name="ThemeSunIcon" Width="24" Height="24">
+                                        <Ellipse Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7"/>
+                                        <Path Data="M12,1.5 V4.5 M12,19.5 V22.5 M1.5,12 H4.5 M19.5,12 H22.5 M4.6,4.6 L6.7,6.7 M17.3,17.3 L19.4,19.4 M4.6,19.4 L6.7,17.3 M17.3,6.7 L19.4,4.6" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    </Grid>
+                                    <Path x:Name="ThemeMoonIcon" Data="M20.5,15.5 C18.9,16.1 17.2,16.2 15.5,15.6 C12.1,14.4 10.3,10.8 11.5,7.4 C12.1,5.7 13.4,4.4 15.1,3.8 C10.3,2.3 5.2,5 3.8,9.8 C2.3,14.6 5,19.7 9.8,21.2 C14.1,22.5 18.6,20.1 20.5,15.5 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Visibility="Collapsed"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Button x:Name="MinButton" Style="{StaticResource WindowChromeButton}" Content="—" FontSize="17" ToolTip="{{ui.01}}" AutomationProperties.Name="{{ui.01}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                        <Button x:Name="MaxButton" Style="{StaticResource WindowChromeButton}" ToolTip="{{ui.79}}" AutomationProperties.Name="{{ui.79}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                            <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                <Grid Width="24" Height="24">
+                                    <Path x:Name="MaximizeIcon" Data="M5,5 H19 V19 H5 Z" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7"/>
+                                    <Path x:Name="RestoreIcon" Data="M8,3 H21 V16 M16,8 H3 V21 H16 Z" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" Visibility="Collapsed"/>
+                                </Grid>
+                            </Viewbox>
+                        </Button>
+                        <Button x:Name="CloseButton" Style="{StaticResource CloseWindowChromeButton}" Content="×" FontSize="21" ToolTip="{{ui.02}}" AutomationProperties.Name="{{ui.02}}" Cursor="Hand" Focusable="False" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -4298,37 +4696,37 @@ function Initialize-GlobalHotkeys {
                     <DockPanel Margin="17,22,17,18">
                         <StackPanel DockPanel.Dock="Top">
 
-                            <Button x:Name="NavOverview" Style="{StaticResource NavButton}" Content="نمای کلی"/>
-                            <Button x:Name="NavSetup" Style="{StaticResource NavButton}" Content="تنظیم نمایشگرها"/>
-                            <Button x:Name="NavActivity" Style="{StaticResource NavButton}" Content="گزارش عملیات"/>
-                            <Button x:Name="NavAbout" Style="{StaticResource NavButton}" Content="درباره ابزار"/>
+                            <Button x:Name="NavOverview" Style="{StaticResource NavButton}" Content="{{ui.03}}"/>
+                            <Button x:Name="NavSetup" Style="{StaticResource NavButton}" Content="{{ui.04}}"/>
+                            <Button x:Name="NavActivity" Style="{StaticResource NavButton}" Content="{{ui.05}}"/>
+                            <Button x:Name="NavAbout" Style="{StaticResource NavButton}" Content="{{ui.06}}"/>
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="4,0,4,0">
                             <Border Height="1" Background="{DynamicResource SidebarDividerBrush}" Margin="0,0,0,14"/>
 
                             <TextBlock Text="Windows 10 / 11" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" Margin="0,6,0,0" FlowDirection="LeftToRight"/>
-                            <TextBlock x:Name="FontStatus" Visibility="Collapsed" Text="Dastkhat font · checking" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" Margin="0,8,0,0" FlowDirection="RightToLeft" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="FontStatus" Visibility="Collapsed" Text="Dastkhat font · checking" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" Margin="0,8,0,0" FlowDirection="{{flow}}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </DockPanel>
                 </Border>
                 <Grid Grid.Column="1" Margin="30,22,30,22">
                     <Grid.RowDefinitions><RowDefinition Height="72"/><RowDefinition Height="*"/><RowDefinition Height="34"/></Grid.RowDefinitions>
-                    <Grid Grid.Row="0" FlowDirection="RightToLeft"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" FlowDirection="RightToLeft" HorizontalAlignment="Stretch" Margin="0,0,4,0"><TextBlock x:Name="PageTitle" Text="مدیریت نمایشگرها" FontSize="25" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch" TextWrapping="Wrap"/><TextBlock Text="مدیریت ورودی مانیتور و پروفایل نمایش ویندوز" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,4,0,0" TextAlignment="Left" HorizontalAlignment="Stretch" TextWrapping="Wrap"/></StackPanel>
+                    <Grid Grid.Row="0" FlowDirection="{{flow}}"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" FlowDirection="{{flow}}" HorizontalAlignment="Stretch" Margin="0,0,4,0"><TextBlock x:Name="PageTitle" Text="{{ui.07}}" FontSize="25" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch" TextWrapping="Wrap"/><TextBlock Text="{{ui.08}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,4,0,0" TextAlignment="Left" HorizontalAlignment="Stretch" TextWrapping="Wrap"/></StackPanel>
                         <Border Grid.Column="1" Background="{DynamicResource ModeBadgeBackgroundBrush}" BorderBrush="{DynamicResource ModeBadgeBorderBrush}" BorderThickness="1" CornerRadius="20" Padding="13,7" VerticalAlignment="Center" Margin="18,0,0,0"><TextBlock x:Name="ModeBadge" Text="PC MODE" Foreground="{DynamicResource ModeBadgeForegroundBrush}" FontSize="11" FontWeight="Bold" FlowDirection="LeftToRight" TextAlignment="Center"/></Border>
                     </Grid>
                     <Grid Grid.Row="1">
                         <Grid x:Name="OverviewPage" Visibility="Visible">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" FlowDirection="LeftToRight"><StackPanel Margin="0,6,14,0" FlowDirection="RightToLeft">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" FlowDirection="LeftToRight"><StackPanel Margin="0,6,14,0" FlowDirection="{{flow}}">
                                 <Border x:Name="WorkspaceHeroImage" Background="{DynamicResource HeroFallbackBrush}" BorderBrush="{DynamicResource HeroBorderBrush}" BorderThickness="1" CornerRadius="20" Padding="0" Margin="0,0,0,20" Height="210" ClipToBounds="True" SnapsToDevicePixels="True" UseLayoutRounding="True">
                                     <Grid ClipToBounds="True">
                                         <Border Background="{DynamicResource HeroOverlayBrush}" CornerRadius="19">
-                                            <Grid Margin="34,22" FlowDirection="RightToLeft">
+                                            <Grid Margin="34,22" FlowDirection="{{flow}}">
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Stretch" FlowDirection="RightToLeft" Margin="0,0,8,0">
-                                                    <TextBlock Text="تعویض ورودی نمایشگر" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource HeroTitleBrush}" TextAlignment="Left" HorizontalAlignment="Stretch" TextWrapping="Wrap"/>
-                                                    <TextBlock Text="جابه‌جایی بین رایانه و کنسول با یک انتخاب" Foreground="{DynamicResource HeroBodyBrush}" FontSize="13" Margin="0,7,0,0" TextAlignment="Left" HorizontalAlignment="Stretch" TextWrapping="Wrap"/>
-                                                    <TextBlock x:Name="StatusText" Text="آماده بررسی وضعیت نمایشگرها" Foreground="{DynamicResource HeroStatusBrush}" FontSize="12" Margin="0,13,0,0" TextAlignment="Left" HorizontalAlignment="Stretch" TextWrapping="Wrap"/>
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Stretch" FlowDirection="{{flow}}" Margin="0,0,8,0">
+                                                    <TextBlock Text="{{ui.09}}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource HeroTitleBrush}" TextAlignment="Left" HorizontalAlignment="Stretch" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{{ui.10}}" Foreground="{DynamicResource HeroBodyBrush}" FontSize="13" Margin="0,7,0,0" TextAlignment="Left" HorizontalAlignment="Stretch" TextWrapping="Wrap"/>
+                                                    <TextBlock x:Name="StatusText" Text="{{ui.11}}" Foreground="{DynamicResource HeroStatusBrush}" FontSize="12" Margin="0,13,0,0" TextAlignment="Left" HorizontalAlignment="Stretch" TextWrapping="Wrap"/>
                                                 </StackPanel>
                                                 <Border Grid.Column="1" Width="82" Height="82" CornerRadius="20" Background="{DynamicResource HeroLogoBackgroundBrush}" BorderBrush="{DynamicResource HeroLogoBorderBrush}" BorderThickness="1" VerticalAlignment="Center" Margin="26,0,0,0">
                                                     <Image x:Name="HeroLogoImage" Margin="9" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -4337,140 +4735,140 @@ function Initialize-GlobalHotkeys {
                                         </Border>
                                     </Grid>
                                 </Border>
-                                <Grid Margin="0,0,0,14" FlowDirection="RightToLeft"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="حالت‌های نمایش" FontSize="17" FontWeight="SemiBold"/><TextBlock Grid.Column="1" Text="PC و کنسول" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" VerticalAlignment="Center"/></Grid>
-                                <Grid Margin="0,0,0,18" FlowDirection="RightToLeft"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <Grid Margin="0,0,0,14" FlowDirection="{{flow}}"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{{ui.12}}" FontSize="17" FontWeight="SemiBold"/><TextBlock Grid.Column="1" Text="{{ui.13}}" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" VerticalAlignment="Center"/></Grid>
+                                <Grid Margin="0,0,0,18" FlowDirection="{{flow}}"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <Border Grid.Column="0" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource ModePcBorderBrush}" BorderThickness="1" CornerRadius="15" Padding="13">
                                         <Grid FlowDirection="LeftToRight"><Grid.ColumnDefinitions><ColumnDefinition Width="128"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                             <Border Background="Transparent" CornerRadius="11" ClipToBounds="True" Margin="0,0,12,0"><Image x:Name="PcModeImage" Stretch="Uniform" Margin="2" RenderOptions.BitmapScalingMode="HighQuality"/></Border>
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" FlowDirection="RightToLeft" HorizontalAlignment="Stretch">
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" FlowDirection="{{flow}}" HorizontalAlignment="Stretch">
                                                 <TextBlock Text="PC MODE" Foreground="{DynamicResource PcBadgeForegroundBrush}" FontSize="16" FontWeight="Bold" FlowDirection="LeftToRight"/>
-                                                <TextBlock Text="DisplayPort · دو نمایشگر" Foreground="{DynamicResource MainTextBrush}" FontSize="13" Margin="0,7,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
-                                                <TextBlock Text="نمایشگر ورودی برای رایانه + نمایشگر دوم Windows" Foreground="{DynamicResource MutedTextBrush}" FontSize="11" TextWrapping="Wrap" TextAlignment="Left" HorizontalAlignment="Stretch" Margin="0,4,0,12"/>
-                                                <Button x:Name="BtnPcMode" Style="{StaticResource PrimaryButton}" Content="فعال‌سازی حالت PC" HorizontalAlignment="Stretch" Padding="10,9"/>
+                                                <TextBlock Text="{{ui.14}}" Foreground="{DynamicResource MainTextBrush}" FontSize="13" Margin="0,7,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                                <TextBlock Text="{{ui.15}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="11" TextWrapping="Wrap" TextAlignment="Left" HorizontalAlignment="Stretch" Margin="0,4,0,12"/>
+                                                <Button x:Name="BtnPcMode" Style="{StaticResource PrimaryButton}" Content="{{ui.16}}" HorizontalAlignment="Stretch" Padding="10,9"/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
                                     <Border Grid.Column="2" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource ModePs5BorderBrush}" BorderThickness="1" CornerRadius="15" Padding="13">
                                         <Grid FlowDirection="LeftToRight"><Grid.ColumnDefinitions><ColumnDefinition Width="128"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                             <Border Background="Transparent" CornerRadius="11" ClipToBounds="True" Margin="0,0,12,0"><Image x:Name="Ps5ModeImage" Stretch="Uniform" Margin="2" RenderOptions.BitmapScalingMode="HighQuality"/></Border>
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" FlowDirection="RightToLeft" HorizontalAlignment="Stretch">
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" FlowDirection="{{flow}}" HorizontalAlignment="Stretch">
                                                 <TextBlock Text="CONSOLE MODE" Foreground="{DynamicResource Ps5BadgeForegroundBrush}" FontSize="16" FontWeight="Bold" FlowDirection="LeftToRight"/>
-                                                <TextBlock Text="HDMI · نمایشگر دوم، دسکتاپ Windows را نگه می‌دارد" Foreground="{DynamicResource MainTextBrush}" FontSize="13" Margin="0,7,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
-                                                <TextBlock Text="نمایشگر ورودی برای کنسول + نمایشگر دوم Windows" Foreground="{DynamicResource MutedTextBrush}" FontSize="11" TextWrapping="Wrap" TextAlignment="Left" HorizontalAlignment="Stretch" Margin="0,4,0,12"/>
-                                                <Button x:Name="BtnPs5Mode" Style="{StaticResource SuccessButton}" Content="فعال‌سازی حالت کنسول" HorizontalAlignment="Stretch" Padding="10,9"/>
+                                                <TextBlock Text="{{ui.17}}" Foreground="{DynamicResource MainTextBrush}" FontSize="13" Margin="0,7,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                                <TextBlock Text="{{ui.18}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="11" TextWrapping="Wrap" TextAlignment="Left" HorizontalAlignment="Stretch" Margin="0,4,0,12"/>
+                                                <Button x:Name="BtnPs5Mode" Style="{StaticResource SuccessButton}" Content="{{ui.19}}" HorizontalAlignment="Stretch" Padding="10,9"/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
                                 </Grid>
                                 <Border Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10" Margin="0,0,0,16">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" FlowDirection="RightToLeft">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" FlowDirection="{{flow}}">
                                         <Border Background="{DynamicResource PcBadgeBackgroundBrush}" CornerRadius="7" Padding="10,5"><TextBlock Text="PC" Foreground="{DynamicResource PcBadgeForegroundBrush}" FontWeight="Bold" FontSize="11"/></Border>
                                         <TextBlock Text="  HDMI  →  INPUT DISPLAY  ←  DisplayPort  " Foreground="{DynamicResource MutedTextBrush}" FontSize="11" VerticalAlignment="Center" FlowDirection="LeftToRight"/>
                                         <Border Background="{DynamicResource Ps5BadgeBackgroundBrush}" CornerRadius="7" Padding="10,5"><TextBlock Text="CONSOLE" Foreground="{DynamicResource Ps5BadgeForegroundBrush}" FontWeight="Bold" FontSize="11"/></Border>
                                     </StackPanel>
                                 </Border>
-                                <Grid Margin="0,0,0,14" FlowDirection="RightToLeft"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="نمایشگرها" FontSize="17" FontWeight="SemiBold"/><Button x:Name="BtnRefresh" Grid.Column="1" Style="{StaticResource SecondaryButton}" Padding="13,7" Content="بازخوانی" FontSize="13"/></Grid>
+                                <Grid Margin="0,0,0,14" FlowDirection="{{flow}}"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{{ui.20}}" FontSize="17" FontWeight="SemiBold"/><Button x:Name="BtnRefresh" Grid.Column="1" Style="{StaticResource SecondaryButton}" Padding="13,7" Content="{{ui.21}}" FontSize="13"/></Grid>
                                 <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="13" Padding="16"><StackPanel><TextBlock Text="INPUT DISPLAY" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" FontWeight="Bold" FlowDirection="LeftToRight"/><TextBlock x:Name="AsusCardName" Text="نمایشگر ورودی" FlowDirection="RightToLeft" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,0"/><TextBlock x:Name="AsusCardConnection" Text="در انتظار شناسایی..." Foreground="{DynamicResource MutedTextBrush}" FontSize="13" Margin="0,6,0,0"/><TextBlock x:Name="AsusCardState" Text="UNKNOWN" Foreground="{DynamicResource WarningBrush}" FontSize="11" FontWeight="Bold" Margin="0,12,0,0" FlowDirection="LeftToRight"/></StackPanel></Border>
-                                    <Border Grid.Column="2" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="13" Padding="16"><StackPanel><TextBlock Text="WINDOWS DESKTOP" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" FontWeight="Bold" FlowDirection="LeftToRight"/><TextBlock x:Name="SecondaryCardName" Text="نمایشگر دوم Windows" FlowDirection="RightToLeft" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,0"/><TextBlock x:Name="SecondaryCardConnection" Text="در انتظار شناسایی..." Foreground="{DynamicResource MutedTextBrush}" FontSize="13" Margin="0,6,0,0"/><TextBlock x:Name="SecondaryCardState" Text="UNKNOWN" Foreground="{DynamicResource WarningBrush}" FontSize="11" FontWeight="Bold" Margin="0,12,0,0" FlowDirection="LeftToRight"/></StackPanel></Border>
+                                    <Border Grid.Column="0" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="13" Padding="16"><StackPanel><TextBlock Text="INPUT DISPLAY" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" FontWeight="Bold" FlowDirection="LeftToRight"/><TextBlock x:Name="AsusCardName" Text="{{ui.22}}" FlowDirection="{{flow}}" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,0"/><TextBlock x:Name="AsusCardConnection" Text="{{ui.23}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" Margin="0,6,0,0"/><TextBlock x:Name="AsusCardState" Text="UNKNOWN" Foreground="{DynamicResource WarningBrush}" FontSize="11" FontWeight="Bold" Margin="0,12,0,0" FlowDirection="LeftToRight"/></StackPanel></Border>
+                                    <Border Grid.Column="2" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="13" Padding="16"><StackPanel><TextBlock Text="WINDOWS DESKTOP" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" FontWeight="Bold" FlowDirection="LeftToRight"/><TextBlock x:Name="SecondaryCardName" Text="{{ui.24}}" FlowDirection="{{flow}}" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,0"/><TextBlock x:Name="SecondaryCardConnection" Text="{{ui.23}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" Margin="0,6,0,0"/><TextBlock x:Name="SecondaryCardState" Text="UNKNOWN" Foreground="{DynamicResource WarningBrush}" FontSize="11" FontWeight="Bold" Margin="0,12,0,0" FlowDirection="LeftToRight"/></StackPanel></Border>
                                 </Grid>
                             </StackPanel></ScrollViewer>
                         </Grid>
                         <Grid x:Name="SetupPage" Visibility="Collapsed">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" FlowDirection="LeftToRight"><StackPanel Margin="0,6,14,0" FlowDirection="RightToLeft">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" FlowDirection="LeftToRight"><StackPanel Margin="0,6,14,0" FlowDirection="{{flow}}">
                                 <Border Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="19" Margin="0,0,0,14">
-                                    <StackPanel><TextBlock Text="۱. انتخاب نمایشگرها" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="نمایشگر ورودی و نمایشگر دوم دسکتاپ Windows را انتخاب کن. حالت امن پیش‌فرض است؛ خروجی نمایشگر ورودی فقط با انتخاب صریح کاربر جدا می‌شود." Foreground="{DynamicResource MutedTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,7,0,15"/>
-                                        <TextBlock Style="{StaticResource FieldLabel}" Text="نمایشگر دارای ورودی قابل‌تغییر"/><ComboBox x:Name="AsusCombo" FlowDirection="LeftToRight" Style="{StaticResource FieldCombo}" Margin="0,0,0,13"/>
-                                        <TextBlock Style="{StaticResource FieldLabel}" Text="نمایشگر دوم دسکتاپ Windows"/><ComboBox x:Name="SecondaryCombo" FlowDirection="LeftToRight" Style="{StaticResource FieldCombo}"/>
-                                        <StackPanel Orientation="Horizontal" Margin="0,15,0,0"><Button x:Name="BtnAutoConfigure" Style="{StaticResource PrimaryButton}" Content="پیکربندی خودکار" Padding="15,9"/><Button x:Name="BtnScan" Style="{StaticResource SecondaryButton}" Content="اسکن نمایشگرها" Padding="15,9" Margin="9,0,0,0"/><Button x:Name="BtnSaveDevices" Style="{StaticResource SecondaryButton}" Content="ذخیره انتخاب‌ها" Padding="15,9" Margin="9,0,0,0"/></StackPanel>
+                                    <StackPanel><TextBlock Text="{{ui.25}}" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="{{ui.26}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,7,0,15"/>
+                                        <TextBlock Style="{StaticResource FieldLabel}" Text="{{ui.27}}"/><ComboBox x:Name="AsusCombo" FlowDirection="LeftToRight" Style="{StaticResource FieldCombo}" Margin="0,0,0,13"/>
+                                        <TextBlock Style="{StaticResource FieldLabel}" Text="{{ui.28}}"/><ComboBox x:Name="SecondaryCombo" FlowDirection="LeftToRight" Style="{StaticResource FieldCombo}"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,15,0,0"><Button x:Name="BtnAutoConfigure" Style="{StaticResource PrimaryButton}" Content="{{ui.29}}" Padding="15,9"/><Button x:Name="BtnScan" Style="{StaticResource SecondaryButton}" Content="{{ui.30}}" Padding="15,9" Margin="9,0,0,0"/><Button x:Name="BtnSaveDevices" Style="{StaticResource SecondaryButton}" Content="{{ui.31}}" Padding="15,9" Margin="9,0,0,0"/></StackPanel>
                                         <Border Background="{DynamicResource PanelAltBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,16,0,0">
                                             <StackPanel>
-                                                <CheckBox x:Name="ChkStrictSecondScreenOnly" IsChecked="False" FlowDirection="RightToLeft" HorizontalAlignment="Left" Foreground="{DynamicResource MainTextBrush}" FontWeight="SemiBold" Content="حالت &#x2066;Strict Second Screen Only&#x2069; واقعی (نیازمند &#x2066;DDC/CI&#x2069; و بازیابی سالم)"/>
-                                                <TextBlock Text="در این حالت خروجی نمایشگر ورودی در Windows غیرفعال می‌شود و فقط نمایشگر دوم فعال می‌ماند. بازشناسایی خروجی در PC MODE ممکن است باعث مذاکره مجدد تنظیمات درایور گرافیک شود. برای حفظ بیشترین پایداری درایور گرافیک، این گزینه را خاموش کن." Foreground="{DynamicResource MutedTextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                                <CheckBox x:Name="ChkStrictSecondScreenOnly" IsChecked="False" FlowDirection="{{flow}}" HorizontalAlignment="Left" Foreground="{DynamicResource MainTextBrush}" FontWeight="SemiBold" Content="{{ui.32}}"/>
+                                                <TextBlock Text="{{ui.33}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>
                                 </Border>
                                 <Border Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="19" Margin="0,0,0,14">
-                                    <StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="۲. بررسی DDC/CI و ورودی‌ها" FontSize="17" FontWeight="SemiBold"/><TextBlock x:Name="DdcState" Grid.Column="1" Text="NOT CHECKED" Foreground="{DynamicResource WarningBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" FlowDirection="LeftToRight"/></Grid>
-                                        <TextBlock Text="برنامه قابلیت‌های VCP 0x60 را از مانیتور می‌خواند. اگر مقادیر گزارش نشدند، کدهای کاندید را از گزارش Diagnose-PCDisplaySwitch-DDC.ps1 در فیلدهای Hex وارد کن؛ ذخیره کد به‌تنهایی تعویض را فعال نمی‌کند." Foreground="{DynamicResource MutedTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,7,0,14"/>
-                                        <StackPanel Orientation="Horizontal"><Button x:Name="BtnReadDdc" Style="{StaticResource SecondaryButton}" Content="خواندن قابلیت‌های مانیتور" HorizontalAlignment="Left" Padding="15,9"/><Button x:Name="BtnInstallCmm" Style="{StaticResource SecondaryButton}" Content="دریافت موتور DDC/CI" Padding="15,9" Margin="9,0,0,0"/></StackPanel>
-                                        <Grid Margin="0,16,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel Grid.Column="0"><TextBlock Style="{StaticResource FieldLabel}" Text="ورودی DisplayPort برای PC"/><ComboBox x:Name="DpCombo" FlowDirection="LeftToRight" DisplayMemberPath="Label" Style="{StaticResource FieldCombo}"/></StackPanel><StackPanel Grid.Column="2"><TextBlock Style="{StaticResource FieldLabel}" Text="ورودی HDMI متصل به کنسول"/><ComboBox x:Name="HdmiCombo" FlowDirection="LeftToRight" DisplayMemberPath="Label" Style="{StaticResource FieldCombo}"/></StackPanel></Grid>
-                                        <Grid Margin="0,12,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel Grid.Column="0"><TextBlock Style="{StaticResource FieldLabel}" Text="کد دستی DP (Hex، اختیاری)"/><TextBox x:Name="DpCustomCodeText" Height="38" Padding="10,7" FlowDirection="LeftToRight" FontSize="13" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource MainTextBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"/></StackPanel><StackPanel Grid.Column="2"><TextBlock Style="{StaticResource FieldLabel}" Text="کد دستی HDMI (Hex، اختیاری)"/><TextBox x:Name="HdmiCustomCodeText" Height="38" Padding="10,7" FlowDirection="LeftToRight" FontSize="13" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource MainTextBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"/></StackPanel></Grid>
-                                        <TextBlock Text="اگر کد در فهرست DDC/CI نبود، مقدار گزارش تشخیصی را به شکل 0xNN وارد کن. این مقدار فقط کاندید است؛ قبل از فعال‌شدن تعویض پروفایل باید تصویر DP و HDMI جداگانه دیده و تأیید شود." Foreground="{DynamicResource MutedTextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,0"/>
-                                        <StackPanel Margin="0,13,0,0"><TextBlock Style="{StaticResource FieldLabel}" Text="روش سازگاری Input Select (VCP 0x60)"/><ComboBox x:Name="InputByteModeCombo" FlowDirection="RightToLeft" DisplayMemberPath="Label" SelectedValuePath="Value" Style="{StaticResource FieldCombo}"/><TextBlock Text="اگر مقدار DXVA2 برابر 0x05 و ControlMyMonitor برابر 0x00 است، کد DP/HDMI را حدس نزن. ابتدا از OSD مانیتور هر ورودی را دستی انتخاب و اسکریپت Diagnose-PCDisplaySwitch-DDC.ps1 را اجرا کن. حالت تک‌بایتی/کامل فقط روش خواندن و ارسال را تغییر می‌دهد و خودش ورودی مانیتور را تغییر نمی‌دهد." Foreground="{DynamicResource MutedTextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/></StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0"><Button x:Name="BtnTestDp" Style="{StaticResource SecondaryButton}" Content="تست DisplayPort" Padding="14,9"/><Button x:Name="BtnTestHdmi" Style="{StaticResource SecondaryButton}" Content="تست HDMI" Padding="14,9" Margin="9,0,0,0"/><Button x:Name="BtnSaveInputs" Style="{StaticResource PrimaryButton}" Content="ذخیره ورودی‌ها" Padding="14,9" Margin="9,0,0,0"/></StackPanel>
+                                    <StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{{ui.34}}" FontSize="17" FontWeight="SemiBold"/><TextBlock x:Name="DdcState" Grid.Column="1" Text="NOT CHECKED" Foreground="{DynamicResource WarningBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" FlowDirection="LeftToRight"/></Grid>
+                                        <TextBlock Text="{{ui.35}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,7,0,14"/>
+                                        <StackPanel Orientation="Horizontal"><Button x:Name="BtnReadDdc" Style="{StaticResource SecondaryButton}" Content="{{ui.36}}" HorizontalAlignment="Left" Padding="15,9"/><Button x:Name="BtnInstallCmm" Style="{StaticResource SecondaryButton}" Content="{{ui.37}}" Padding="15,9" Margin="9,0,0,0"/></StackPanel>
+                                        <Grid Margin="0,16,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel Grid.Column="0"><TextBlock Style="{StaticResource FieldLabel}" Text="{{ui.38}}"/><ComboBox x:Name="DpCombo" FlowDirection="LeftToRight" DisplayMemberPath="Label" Style="{StaticResource FieldCombo}"/></StackPanel><StackPanel Grid.Column="2"><TextBlock Style="{StaticResource FieldLabel}" Text="{{ui.39}}"/><ComboBox x:Name="HdmiCombo" FlowDirection="LeftToRight" DisplayMemberPath="Label" Style="{StaticResource FieldCombo}"/></StackPanel></Grid>
+                                        <Grid Margin="0,12,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel Grid.Column="0"><TextBlock Style="{StaticResource FieldLabel}" Text="{{ui.40}}"/><TextBox x:Name="DpCustomCodeText" Height="38" Padding="10,7" FlowDirection="LeftToRight" FontSize="13" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource MainTextBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"/></StackPanel><StackPanel Grid.Column="2"><TextBlock Style="{StaticResource FieldLabel}" Text="{{ui.41}}"/><TextBox x:Name="HdmiCustomCodeText" Height="38" Padding="10,7" FlowDirection="LeftToRight" FontSize="13" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource MainTextBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"/></StackPanel></Grid>
+                                        <TextBlock Text="{{ui.42}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,0"/>
+                                        <StackPanel Margin="0,13,0,0"><TextBlock Style="{StaticResource FieldLabel}" Text="{{ui.43}}"/><ComboBox x:Name="InputByteModeCombo" FlowDirection="{{flow}}" DisplayMemberPath="Label" SelectedValuePath="Value" Style="{StaticResource FieldCombo}"/><TextBlock Text="{{ui.44}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/></StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0"><Button x:Name="BtnTestDp" Style="{StaticResource SecondaryButton}" Content="{{ui.45}}" Padding="14,9"/><Button x:Name="BtnTestHdmi" Style="{StaticResource SecondaryButton}" Content="{{ui.46}}" Padding="14,9" Margin="9,0,0,0"/><Button x:Name="BtnSaveInputs" Style="{StaticResource PrimaryButton}" Content="{{ui.47}}" Padding="14,9" Margin="9,0,0,0"/></StackPanel>
                                         <TextBox x:Name="DdcText" Margin="0,14,0,0" Height="115" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource MutedTextBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" FontSize="11" FlowDirection="LeftToRight" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="10"/>
                                     </StackPanel>
                                 </Border>
                                 <Border Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="19">
-                                    <StackPanel><TextBlock Text="۳. ذخیره و بازیابی چیدمان ویندوز" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="پیش از اولین تعویض، چیدمان PC را ذخیره کن. حالت امن هر دو نمایشگر را به Windows متصل نگه می‌دارد؛ حالت Strict خروجی نمایشگر ورودی را جدا و هنگام بازگشت بازیابی می‌کند." Foreground="{DynamicResource MutedTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,7,0,14"/><StackPanel Orientation="Horizontal"><Button x:Name="BtnSaveLayout" Style="{StaticResource PrimaryButton}" Content="ذخیره چیدمان فعلی PC" Padding="15,9"/><Button x:Name="BtnInstallTool" Style="{StaticResource SecondaryButton}" Content="دریافت ابزار چیدمان ویندوز" Padding="15,9" Margin="9,0,0,0"/></StackPanel><TextBlock x:Name="ToolState" Text="Display helper status: checking..." Foreground="{DynamicResource MutedTextBrush}" FontSize="13" FlowDirection="RightToLeft" TextWrapping="Wrap" Margin="0,13,0,0"/>
+                                    <StackPanel><TextBlock Text="{{ui.48}}" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="{{ui.49}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,7,0,14"/><StackPanel Orientation="Horizontal"><Button x:Name="BtnSaveLayout" Style="{StaticResource PrimaryButton}" Content="{{ui.50}}" Padding="15,9"/><Button x:Name="BtnInstallTool" Style="{StaticResource SecondaryButton}" Content="{{ui.51}}" Padding="15,9" Margin="9,0,0,0"/></StackPanel><TextBlock x:Name="ToolState" Text="Display helper status: checking..." Foreground="{DynamicResource MutedTextBrush}" FontSize="13" FlowDirection="{{flow}}" TextWrapping="Wrap" Margin="0,13,0,0"/>
                                         <Border Background="{DynamicResource PanelAltBackgroundBrush}" CornerRadius="10" Padding="12" Margin="0,14,0,0">
                                             <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel><TextBlock Text="اجرای خودکار همراه Windows" FontWeight="SemiBold"/><TextBlock x:Name="AutoStartState" Text="در حال بررسی وضعیت..." Foreground="{DynamicResource MutedTextBrush}" FontSize="11" Margin="0,4,0,0"/></StackPanel>
-                                                <Button x:Name="BtnAutoStart" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="فعال‌سازی" Padding="13,8" VerticalAlignment="Center"/>
+                                                <StackPanel><TextBlock Text="{{ui.52}}" FontWeight="SemiBold"/><TextBlock x:Name="AutoStartState" Text="{{ui.53}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="11" Margin="0,4,0,0"/></StackPanel>
+                                                <Button x:Name="BtnAutoStart" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="{{ui.54}}" Padding="13,8" VerticalAlignment="Center"/>
                                             </Grid>
                                         </Border>
                                     </StackPanel>
                                 </Border>
-                            <Button x:Name="BtnAutomationSettings" Style="{StaticResource SecondaryButton}" Content="تنظیمات پیشرفته و اتوماسیون" Padding="15,9" HorizontalAlignment="Left" Margin="0,14,0,0"/>
+                            <Button x:Name="BtnAutomationSettings" Style="{StaticResource SecondaryButton}" Content="{{ui.55}}" Padding="15,9" HorizontalAlignment="Left" Margin="0,14,0,0"/>
                             </StackPanel></ScrollViewer>
                         </Grid>
                         <Grid x:Name="ActivityPage" Visibility="Collapsed">
-                            <Border Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="17"><DockPanel><Grid DockPanel.Dock="Top" FlowDirection="RightToLeft" Margin="0,0,0,13"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="رویدادهای اخیر" FontSize="17" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch" VerticalAlignment="Center"/><Button x:Name="BtnClearLog" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="پاک کردن" Padding="11,6" FontSize="11" Margin="12,0,0,0"/></Grid><ListBox x:Name="LogList" Style="{StaticResource LogListBox}" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MutedTextBrush}" FontSize="11" FlowDirection="RightToLeft" ItemContainerStyle="{StaticResource LogListItem}"/></DockPanel></Border>
+                            <Border Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="17"><DockPanel><Grid DockPanel.Dock="Top" FlowDirection="{{flow}}" Margin="0,0,0,13"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="{{ui.56}}" FontSize="17" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch" VerticalAlignment="Center"/><Button x:Name="BtnClearLog" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="{{ui.57}}" Padding="11,6" FontSize="11" Margin="12,0,0,0"/></Grid><ListBox x:Name="LogList" Style="{StaticResource LogListBox}" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MutedTextBrush}" FontSize="11" FlowDirection="{{flow}}" ItemContainerStyle="{StaticResource LogListItem}"/></DockPanel></Border>
                         </Grid>
                         <Grid x:Name="AboutPage" Visibility="Collapsed">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" FlowDirection="LeftToRight">
-                                <StackPanel Margin="0,6,14,0" FlowDirection="RightToLeft">
+                                <StackPanel Margin="0,6,14,0" FlowDirection="{{flow}}">
                                     <Border Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="16" Padding="24" Margin="0,0,0,14">
-                                        <StackPanel FlowDirection="RightToLeft" HorizontalAlignment="Stretch">
-                                            <TextBlock Text="درباره PCDisplaySwitch" FontSize="23" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch"/>
-                                            <TextBlock Text="ابزار مدیریت ورودی و چیدمان نمایشگر در Windows" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" Margin="0,7,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
-                                            <TextBlock Text="PCDisplaySwitch جابه‌جایی بین رایانه و کنسول را ساده می‌کند. برنامه ورودی نمایشگر سازگار را از طریق DDC/CI تغییر می‌دهد و چیدمان دسکتاپ Windows و پنجره‌ها را برای بازگشت به حالت PC بازیابی می‌کند." Foreground="{DynamicResource MainTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,16,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                        <StackPanel FlowDirection="{{flow}}" HorizontalAlignment="Stretch">
+                                            <TextBlock Text="{{ui.58}}" FontSize="23" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                            <TextBlock Text="{{ui.59}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" Margin="0,7,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                            <TextBlock Text="{{ui.60}}" Foreground="{DynamicResource MainTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,16,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
                                             <TextBlock x:Name="AboutVersionText" Text="" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" FlowDirection="LeftToRight" TextAlignment="Left" HorizontalAlignment="Stretch" Margin="0,12,0,0"/>
-                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" FlowDirection="RightToLeft" Margin="0,18,0,0">
-                                                <Button x:Name="BtnAboutWebsite" Style="{StaticResource PrimaryButton}" Cursor="Hand" Padding="18,11" MinWidth="250" ToolTip="بازکردن وب‌سایت شخصی Matin Shahabadi در مرورگر" AutomationProperties.Name="وب‌سایت شخصی توسعه‌دهنده">
-                                                    <Grid FlowDirection="RightToLeft"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" FlowDirection="{{flow}}" Margin="0,18,0,0">
+                                                <Button x:Name="BtnAboutWebsite" Style="{StaticResource PrimaryButton}" Cursor="Hand" Padding="18,11" MinWidth="250" ToolTip="{{ui.61}}" AutomationProperties.Name="{{ui.62}}">
+                                                    <Grid FlowDirection="{{flow}}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                                         <TextBlock Grid.Column="0" Tag="IconGlyph" Text="&#xE774;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center"/>
-                                                        <StackPanel Grid.Column="1" Margin="12,0,0,0"><TextBlock Text="وب‌سایت شخصی توسعه‌دهنده" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Left"/><TextBlock Text="matinshahabadi.ir" FontSize="12" Opacity="0.85" FlowDirection="LeftToRight" HorizontalAlignment="Left" Margin="0,2,0,0"/></StackPanel>
+                                                        <StackPanel Grid.Column="1" Margin="12,0,0,0"><TextBlock Text="{{ui.62}}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Left"/><TextBlock Text="matinshahabadi.ir" FontSize="12" Opacity="0.85" FlowDirection="LeftToRight" HorizontalAlignment="Left" Margin="0,2,0,0"/></StackPanel>
                                                     </Grid>
                                                 </Button>
-                                                <Button x:Name="BtnAboutGithub" Style="{StaticResource SecondaryButton}" Cursor="Hand" Padding="18,11" MinWidth="250" Margin="12,0,0,0" ToolTip="بازکردن پروفایل GitHub برای کد، انتشارها و پروژه‌های دیگر" AutomationProperties.Name="پروفایل GitHub توسعه‌دهنده">
-                                                    <Grid FlowDirection="RightToLeft"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <Button x:Name="BtnAboutGithub" Style="{StaticResource SecondaryButton}" Cursor="Hand" Padding="18,11" MinWidth="250" Margin="12,0,0,0" ToolTip="{{ui.63}}" AutomationProperties.Name="{{ui.64}}">
+                                                    <Grid FlowDirection="{{flow}}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                                         <TextBlock Grid.Column="0" Tag="IconGlyph" Text="&#xE943;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center"/>
-                                                        <StackPanel Grid.Column="1" Margin="12,0,0,0"><TextBlock Text="پروفایل GitHub · کد و انتشارها" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Left"/><TextBlock Text="github.com/power0matin" FontSize="12" Opacity="0.85" FlowDirection="LeftToRight" HorizontalAlignment="Left" Margin="0,2,0,0"/></StackPanel>
+                                                        <StackPanel Grid.Column="1" Margin="12,0,0,0"><TextBlock Text="{{ui.65}}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Left"/><TextBlock Text="github.com/power0matin" FontSize="12" Opacity="0.85" FlowDirection="LeftToRight" HorizontalAlignment="Left" Margin="0,2,0,0"/></StackPanel>
                                                     </Grid>
                                                 </Button>
                                             </StackPanel>
                                         </StackPanel>
                                     </Border>
-                                    <Grid Margin="0,0,0,14" FlowDirection="RightToLeft">
+                                    <Grid Margin="0,0,0,14" FlowDirection="{{flow}}">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                         <Border Grid.Column="0" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="19">
-                                            <StackPanel FlowDirection="RightToLeft">
-                                                <TextBlock Text="چرا ساخته شد؟" FontSize="16" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch"/>
-                                                <TextBlock Text="برای حذف مراحل دستی تغییر ورودی مانیتور و مرتب‌کردن دوباره پنجره‌های Windows هنگام جابه‌جایی میان رایانه و کنسول." Foreground="{DynamicResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,9,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                            <StackPanel FlowDirection="{{flow}}">
+                                                <TextBlock Text="{{ui.66}}" FontSize="16" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                                <TextBlock Text="{{ui.67}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,9,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
                                             </StackPanel>
                                         </Border>
                                         <Border Grid.Column="2" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="19">
-                                            <StackPanel FlowDirection="RightToLeft">
-                                                <TextBlock Text="چه کاری انجام می‌دهد؟" FontSize="16" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch"/>
-                                                <TextBlock Text="تغییر ورودی DisplayPort و HDMI، مدیریت وضعیت نمایشگرها، ذخیره چیدمان PC و بازیابی موقعیت پنجره‌ها." Foreground="{DynamicResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,9,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                            <StackPanel FlowDirection="{{flow}}">
+                                                <TextBlock Text="{{ui.68}}" FontSize="16" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                                <TextBlock Text="{{ui.69}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,9,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
                                     <Border Background="{DynamicResource PanelAltBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="19">
-                                        <StackPanel FlowDirection="RightToLeft">
-                                            <TextBlock Text="سازگاری و حریم خصوصی" FontSize="16" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch"/>
-                                            <TextBlock Text="Windows 10 و 11 · PowerShell 5.1 · نمایشگر دارای DDC/CI و ورودی قابل‌کنترل (VCP 0x60) · دو نمایشگر فیزیکی. پشتیبانی به مانیتور، کابل، درگاه و درایور بستگی دارد. تنظیمات و گزارش‌ها محلی هستند؛ برنامه حساب ابری یا Telemetry ندارد." Foreground="{DynamicResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,9,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
-                                            <TextBlock Text="توسعه‌دهنده: Matin Shahabadi" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" Margin="0,12,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                        <StackPanel FlowDirection="{{flow}}">
+                                            <TextBlock Text="{{ui.70}}" FontSize="16" FontWeight="SemiBold" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                            <TextBlock Text="{{ui.71}}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,9,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
+                                            <TextBlock Text="{{ui.72}}" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" Margin="0,12,0,0" TextAlignment="Left" HorizontalAlignment="Stretch"/>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
                             </ScrollViewer>
                         </Grid>
                     </Grid>
-                    <Grid Grid.Row="2" FlowDirection="LeftToRight"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="PCDISPLAYSWITCH · WINDOWS MONITOR INPUT SWITCHER" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" VerticalAlignment="Center" FlowDirection="LeftToRight"/><TextBlock x:Name="VersionTextFooter" Text="" Grid.Column="1" Margin="16,0,0,0" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" VerticalAlignment="Center" FlowDirection="RightToLeft"/></Grid>
+                    <Grid Grid.Row="2" FlowDirection="LeftToRight"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="PCDISPLAYSWITCH · WINDOWS MONITOR INPUT SWITCHER" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" VerticalAlignment="Center" FlowDirection="LeftToRight"/><TextBlock x:Name="VersionTextFooter" Text="" Grid.Column="1" Margin="16,0,0,0" Foreground="{DynamicResource SubtleTextBrush}" FontSize="11" VerticalAlignment="Center" FlowDirection="{{flow}}"/></Grid>
                 </Grid>
             </Grid>
         </Grid>
@@ -4486,21 +4884,42 @@ function Initialize-GlobalHotkeys {
                 <Ellipse x:Name="BusySpinnerArc" Stroke="{DynamicResource BusySpinnerAccentBrush}" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeDashArray="2.1,3.8" RenderTransformOrigin="0.5,0.5"><Ellipse.RenderTransform><RotateTransform x:Name="BusySpinnerRotate" Angle="0"/></Ellipse.RenderTransform></Ellipse>
               </Grid>
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
-                <TextBlock x:Name="BusyTitle" Text="در حال انجام عملیات" Foreground="{DynamicResource BusyPrimaryTextBrush}" FontSize="18" FontWeight="SemiBold"/>
+                <TextBlock x:Name="BusyTitle" Text="{{ui.73}}" Foreground="{DynamicResource BusyPrimaryTextBrush}" FontSize="18" FontWeight="SemiBold"/>
                 <TextBlock x:Name="BusySubtitle" Text="PCDisplaySwitch · Workflow" Foreground="{DynamicResource BusySecondaryTextBrush}" FontSize="11" FlowDirection="LeftToRight"/>
               </StackPanel>
             </Grid>
-            <TextBlock x:Name="BusyStepCounter" Text="مرحله 1 از 10" Foreground="{DynamicResource BusyCounterBrush}" FontSize="12" FontWeight="Bold" Margin="0,0,0,7"/>
-            <TextBlock x:Name="BusyStepTitle" Text="در حال آماده‌سازی" Foreground="{DynamicResource BusyPrimaryTextBrush}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-            <TextBlock x:Name="BusyStepDescription" Text="لطفاً تا پایان عملیات برنامه را نبند." Foreground="{DynamicResource BusyDescriptionBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,20"/>
+            <TextBlock x:Name="BusyStepCounter" Text="{{ui.74}}" Foreground="{DynamicResource BusyCounterBrush}" FontSize="12" FontWeight="Bold" Margin="0,0,0,7"/>
+            <TextBlock x:Name="BusyStepTitle" Text="{{ui.75}}" Foreground="{DynamicResource BusyPrimaryTextBrush}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="BusyStepDescription" Text="{{ui.76}}" Foreground="{DynamicResource BusyDescriptionBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,20"/>
             <ProgressBar x:Name="BusyProgressBar" Height="5" Minimum="0" Maximum="100" Value="0" IsIndeterminate="False" Background="{DynamicResource BusyTrackBrush}" Foreground="{DynamicResource BusySpinnerAccentBrush}" BorderThickness="0"/>
-            <Grid Margin="0,11,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="BusyProgressHint" Text="در حال پردازش" Foreground="{DynamicResource BusyProgressHintBrush}" FontSize="11"/><TextBlock x:Name="BusyPercent" Grid.Column="1" Text="0%" Foreground="{DynamicResource BusyPercentBrush}" FontSize="11" FontWeight="SemiBold" FlowDirection="LeftToRight"/></Grid>
+            <Grid Margin="0,11,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="BusyProgressHint" Text="{{ui.77}}" Foreground="{DynamicResource BusyProgressHintBrush}" FontSize="11"/><TextBlock x:Name="BusyPercent" Grid.Column="1" Text="0%" Foreground="{DynamicResource BusyPercentBrush}" FontSize="11" FontWeight="SemiBold" FlowDirection="LeftToRight"/></Grid>
           </StackPanel>
         </Border>
       </Grid>
     </Grid>
 </Window>
 '@
+$XamlTemplate = $XamlText
+function Get-MainXaml {
+    $XamlText = $XamlTemplate
+    $XamlText = $XamlText.Replace('{{lang}}', $(if ($script:Settings.UiLanguage -eq 'fa-IR') { 'fa-IR' } else { 'en-US' }))
+    $XamlText = $XamlText.Replace('{{flow}}', $(if ($script:Settings.UiLanguage -eq 'fa-IR') { 'RightToLeft' } else { 'LeftToRight' }))
+    $XamlText = [regex]::Replace($XamlText, '\{\{(ui\.\d+)\}\}', { param($m) [Security.SecurityElement]::Escape((Get-LocalizedText $m.Groups[1].Value)) })
+    return [xml]$XamlText
+}
+if ($languageState.ShowSelector) {
+    $preferred = Get-PreferredLocale
+    if (@('fa-IR','en-US') -notcontains $preferred) { $preferred = 'en-US' }
+    $script:Settings.UiLanguage = $preferred
+    Initialize-Localization $PSScriptRoot $preferred
+    $preview = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader (Get-MainXaml)))
+    $selected = Show-LanguageSelector $PSScriptRoot $preview $preferred
+    if (-not $selected) { exit 0 }
+    $script:Settings.UiLanguage = $selected
+    Initialize-Localization $PSScriptRoot $selected
+    Save-Settings
+}
+$Xaml = Get-MainXaml
 
 $reader = New-Object System.Xml.XmlNodeReader $Xaml
 $Window = [Windows.Markup.XamlReader]::Load($reader)
@@ -4519,7 +4938,7 @@ $Window.Resources['AppFontFamily'] = $Window.FontFamily
 Apply-UiBidiToLogicalTree $Window
 
 # Bind named controls to script scope.
-$names = @('RootHost','TitleLogoImage','HeroLogoImage','AppSurface','BusyOverlay','BusyTitle','BusySubtitle','BusyStepCounter','BusyStepTitle','BusyStepDescription','BusyProgressBar','BusyProgressHint','BusyPercent','BusySpinnerRotate','TitleBarSurface','TitleBarGrid','BtnAutoConfigure','TitleDragRegion','ThemeButton','MinButton','CloseButton','NavOverview','NavSetup','NavActivity','NavAbout','PageTitle','ModeBadge','StatusText','BtnPcMode','BtnPs5Mode','BtnRefresh','AsusCardName','AsusCardConnection','AsusCardState','SecondaryCardName','SecondaryCardConnection','SecondaryCardState','OverviewPage','SetupPage','ActivityPage','AboutPage','AboutVersionText','BtnAboutWebsite','BtnAboutGithub','AsusCombo','SecondaryCombo','BtnScan','BtnSaveDevices','ChkStrictSecondScreenOnly','DdcState','BtnReadDdc','BtnInstallCmm','DpCombo','HdmiCombo','DpCustomCodeText','HdmiCustomCodeText','InputByteModeCombo','BtnTestDp','BtnTestHdmi','BtnSaveInputs','DdcText','BtnSaveLayout','BtnInstallTool','ToolState','BtnAutoStart','AutoStartState','BtnAutomationSettings','VersionTextHeader','VersionTextFooter','LogList','BtnClearLog','FontStatus','WorkspaceHeroImage','PcModeImage','Ps5ModeImage')
+$names = @('RootHost','TitleLogoImage','HeroLogoImage','AppSurface','BusyOverlay','BusyTitle','BusySubtitle','BusyStepCounter','BusyStepTitle','BusyStepDescription','BusyProgressBar','BusyProgressHint','BusyPercent','BusySpinnerRotate','TitleBarSurface','TitleBarGrid','BtnAutoConfigure','TitleDragRegion','ThemeButton','ThemeSunIcon','ThemeMoonIcon','LanguageButton','LanguageIcon','MinButton','MaxButton','MaximizeIcon','RestoreIcon','CloseButton','NavOverview','NavSetup','NavActivity','NavAbout','PageTitle','ModeBadge','StatusText','BtnPcMode','BtnPs5Mode','BtnRefresh','AsusCardName','AsusCardConnection','AsusCardState','SecondaryCardName','SecondaryCardConnection','SecondaryCardState','OverviewPage','SetupPage','ActivityPage','AboutPage','AboutVersionText','BtnAboutWebsite','BtnAboutGithub','AsusCombo','SecondaryCombo','BtnScan','BtnSaveDevices','ChkStrictSecondScreenOnly','DdcState','BtnReadDdc','BtnInstallCmm','DpCombo','HdmiCombo','DpCustomCodeText','HdmiCustomCodeText','InputByteModeCombo','BtnTestDp','BtnTestHdmi','BtnSaveInputs','DdcText','BtnSaveLayout','BtnInstallTool','ToolState','BtnAutoStart','AutoStartState','BtnAutomationSettings','VersionTextHeader','VersionTextFooter','LogList','BtnClearLog','FontStatus','WorkspaceHeroImage','PcModeImage','Ps5ModeImage')
 foreach ($name in $names) { Set-Variable -Name $name -Value $Window.FindName($name) -Scope Script }
 $script:VersionTextHeader.Text = $AppDisplayVersion + ' ' + $AppReleaseChannel.ToUpperInvariant()
 Set-UiTextBlockText $script:VersionTextFooter ('نسخه ' + $AppDisplayVersion)
@@ -4529,8 +4948,8 @@ $script:BtnPcMode.IsEnabled = $false
 $script:BtnPs5Mode.IsEnabled = $false
 $script:InputByteModeInitialized = $false
 $script:InputByteModeCombo.ItemsSource = @(
-    [pscustomobject]@{ Label = (ConvertTo-BidiSafeText 'حالت کامل (UseOnlyOneByte=0)'); Value = $false },
-    [pscustomobject]@{ Label = (ConvertTo-BidiSafeText 'حالت تک‌بایتی (UseOnlyOneByte=1)'); Value = $true }
+    [pscustomobject]@{ Label = (ConvertTo-BidiSafeText (ConvertTo-LocalizedRuntimeText 'حالت کامل (UseOnlyOneByte=0)')); Value = $false },
+    [pscustomobject]@{ Label = (ConvertTo-BidiSafeText (ConvertTo-LocalizedRuntimeText 'حالت تک‌بایتی (UseOnlyOneByte=1)')); Value = $true }
 )
 $script:InputByteModeCombo.SelectedValue = [bool]$script:Settings.ControlMyMonitorUseOnlyOneByte
 $script:InputByteModeInitialized = $true
@@ -4571,7 +4990,7 @@ $script:AppMutex = [System.Threading.Mutex]::new($false, 'Local\PCDisplaySwitch.
 $mutexOwned = $false
 try { $mutexOwned = $script:AppMutex.WaitOne(0, $false) } catch [System.Threading.AbandonedMutexException] { $mutexOwned = $true }
 if (-not $mutexOwned) {
-    Show-Message 'PCDisplaySwitch از قبل در حال اجراست. وضعیت برنامه را در System Tray بررسی کن.' 'PCDisplaySwitch · برنامه در حال اجراست' 'OK' 'Information' | Out-Null
+    Show-Message (Get-LocalizedText 'msg.00') 'PCDisplaySwitch · برنامه در حال اجراست' 'OK' 'Information' | Out-Null
     exit 0
 }
 
@@ -4620,16 +5039,17 @@ try {
     $trayMenu.Font = $script:TrayFont
     Write-AppLog ('Tray font initialization failed; the entire application switched to the same fallback font. ' + $_.Exception.Message)
 }
-$trayOpen = New-Object System.Windows.Forms.ToolStripMenuItem; $trayOpen.Text = ConvertTo-BidiSafeText 'بازکردن PCDisplaySwitch'
-$trayPc = New-Object System.Windows.Forms.ToolStripMenuItem; $trayPc.Text = ConvertTo-BidiSafeText 'فعال‌سازی حالت PC'
-$trayPs5 = New-Object System.Windows.Forms.ToolStripMenuItem; $trayPs5.Text = ConvertTo-BidiSafeText 'فعال‌سازی حالت Console'
-$trayExit = New-Object System.Windows.Forms.ToolStripMenuItem; $trayExit.Text = 'خروج'
+$trayOpen = New-Object System.Windows.Forms.ToolStripMenuItem; $trayOpen.Text = ConvertTo-BidiSafeText (Get-LocalizedText 'tray.open')
+$trayPc = New-Object System.Windows.Forms.ToolStripMenuItem; $trayPc.Text = ConvertTo-BidiSafeText (Get-LocalizedText 'tray.pc')
+$trayPs5 = New-Object System.Windows.Forms.ToolStripMenuItem; $trayPs5.Text = ConvertTo-BidiSafeText (Get-LocalizedText 'tray.console')
+$trayExit = New-Object System.Windows.Forms.ToolStripMenuItem; $trayExit.Text = ConvertTo-BidiSafeText (Get-LocalizedText 'tray.exit')
 [void]$trayMenu.Items.Add($trayOpen)
 [void]$trayMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$trayMenu.Items.Add($trayPc)
 [void]$trayMenu.Items.Add($trayPs5)
 [void]$trayMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$trayMenu.Items.Add($trayExit)
+$trayMenu.RightToLeft = if ($script:Settings.UiLanguage -eq 'fa-IR') { 'Yes' } else { 'No' }
 $trayMenu.Cursor = [System.Windows.Forms.Cursors]::Hand
 $script:TrayIcon.ContextMenuStrip = $trayMenu
 $script:TrayIcon.add_DoubleClick({ Show-AppWindow })
@@ -4670,7 +5090,7 @@ $script:TitleBarSurface.Add_PreviewMouseLeftButtonDown({
         $_.Handled = $true
     }
 })
-foreach ($chromeButton in @($script:ThemeButton, $script:MinButton, $script:CloseButton)) {
+foreach ($chromeButton in @($script:LanguageButton, $script:ThemeButton, $script:MinButton, $script:MaxButton, $script:CloseButton)) {
     if ($chromeButton) {
         $chromeButton.Cursor = [System.Windows.Input.Cursors]::Hand
         $chromeButton.HorizontalContentAlignment = [System.Windows.HorizontalAlignment]::Center
@@ -4682,6 +5102,17 @@ $script:MinButton.Add_Click({
     # Windows owns NotifyIcon balloon typography; keep the in-app tray menu as the only branded text surface.
 })
 $script:CloseButton.Add_Click({ $Window.Close() })
+$script:MaxButton.Add_Click({
+    $Window.WindowState = if ($Window.WindowState -eq [System.Windows.WindowState]::Maximized) { [System.Windows.WindowState]::Normal } else { [System.Windows.WindowState]::Maximized }
+})
+$Window.FindName('LanguageButton').Add_Click({
+    $selected = Show-LanguageSelector $PSScriptRoot $Window $script:Settings.UiLanguage
+    if ($selected -and $selected -ne $script:Settings.UiLanguage) {
+        $script:Settings.UiLanguage = $selected
+        Save-Settings
+        Show-Message (Get-LocalizedText 'language.restart') | Out-Null
+    }
+})
 $script:ThemeButton.Add_Click({ $nextTheme = if ($script:Settings.UiTheme -eq 'Dark') { 'Light' } else { 'Dark' }; Set-UiTheme $nextTheme; Write-AppLog ('UI theme changed to ' + $nextTheme) })
 $script:NavOverview.Add_Click({ Set-Page 'overview' })
 $script:NavSetup.Add_Click({ Set-Page 'setup' })
@@ -4689,12 +5120,12 @@ $script:NavActivity.Add_Click({ Set-Page 'activity' })
 $script:NavAbout.Add_Click({ Set-Page 'about' })
 $script:BtnAboutWebsite.Add_Click({ try { Start-Process -FilePath 'https://matinshahabadi.ir/' } catch { Show-Message ('بازکردن وب‌سایت ناموفق بود: ' + $_.Exception.Message) 'PCDisplaySwitch' 'OK' 'Error' | Out-Null } })
 $script:BtnAboutGithub.Add_Click({ try { Start-Process -FilePath 'https://github.com/power0matin' } catch { Show-Message ('بازکردن نمایه GitHub ناموفق بود: ' + $_.Exception.Message) 'PCDisplaySwitch' 'OK' 'Error' | Out-Null } })
-$script:BtnRefresh.Add_Click({ Invoke-UiTask 'بازخوانی نمایشگرها' @('خواندن آداپتورهای Windows','تطبیق شناسه فیزیکی','به‌روزرسانی وضعیت رابط') { Refresh-MonitorUi } })
-$script:BtnScan.Add_Click({ Invoke-UiTask 'اسکن نمایشگرها' @('اسکن خروجی‌های متصل','شناسایی دو نمایشگر','ثبت نتیجه اسکن') { Refresh-MonitorUi } })
+$script:BtnRefresh.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.01') @('خواندن آداپتورهای Windows','تطبیق شناسه فیزیکی','به‌روزرسانی وضعیت رابط') { Refresh-MonitorUi } })
+$script:BtnScan.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.02') @('اسکن خروجی‌های متصل','شناسایی دو نمایشگر','ثبت نتیجه اسکن') { Refresh-MonitorUi } })
 $script:BtnAutoConfigure.Add_Click({ try { Invoke-AutoConfigure } catch { Write-AppLog ('Automatic configuration failed: ' + $_.Exception.Message); Show-Message $_.Exception.Message 'PCDisplaySwitch · پیکربندی ناموفق بود' 'OK' 'Error' | Out-Null } })
-$script:BtnSaveDevices.Add_Click({ Invoke-UiTask 'ذخیره انتخاب نمایشگرها' @('اعتبارسنجی شناسه‌ها','ذخیره تنظیمات','به‌روزرسانی وضعیت') { Set-WorkflowStep 1 'اعتبارسنجی شناسه‌ها' 'شناسه فیزیکی هر دو نمایشگر بررسی می‌شود.'; Save-DeviceSelections; Set-WorkflowStep 2 'ذخیره تنظیمات' 'انتخاب نمایشگرها در تنظیمات محلی ذخیره می‌شود.'; Save-Settings; Set-WorkflowStep 3 'به‌روزرسانی وضعیت' 'کارت‌های نمایشگر و وضعیت Setup بازخوانی می‌شوند.'; Refresh-MonitorUi; Write-AppLog 'Display selections saved.' } })
-$script:BtnReadDdc.Add_Click({ Invoke-UiTask 'خواندن DDC/CI' @('شناسایی نمایشگر ورودی','خواندن قابلیت VCP 0x60','نمایش مقادیر تشخیصی') { Read-SelectedDdc } })
-$script:BtnInstallCmm.Add_Click({ Invoke-UiTask 'آماده‌سازی موتور DDC/CI' @('بررسی فایل اجرایی','دریافت از منبع رسمی در صورت نیاز','اعتبارسنجی و ثبت وابستگی') { Set-WorkflowStep 1 'بررسی فایل اجرایی' 'نسخه محلی ControlMyMonitor بررسی می‌شود.'; $null = Install-ControlMyMonitor; Set-WorkflowStep 2 'دریافت و اعتبارسنجی' 'در صورت نیاز فایل رسمی دریافت و اعتبارسنجی می‌شود.'; Set-WorkflowStep 3 'ثبت وابستگی' 'وضعیت موتور DDC/CI و مسیر فایل به‌روزرسانی می‌شود.'; Update-ToolState; Write-AppLog 'DDC/CI helper installation completed.' } })
+$script:BtnSaveDevices.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.03') @('اعتبارسنجی شناسه‌ها','ذخیره تنظیمات','به‌روزرسانی وضعیت') { Set-WorkflowStep 1 'اعتبارسنجی شناسه‌ها' 'شناسه فیزیکی هر دو نمایشگر بررسی می‌شود.'; Save-DeviceSelections; Set-WorkflowStep 2 'ذخیره تنظیمات' 'انتخاب نمایشگرها در تنظیمات محلی ذخیره می‌شود.'; Save-Settings; Set-WorkflowStep 3 'به‌روزرسانی وضعیت' 'کارت‌های نمایشگر و وضعیت Setup بازخوانی می‌شوند.'; Refresh-MonitorUi; Write-AppLog 'Display selections saved.' } })
+$script:BtnReadDdc.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.04') @('شناسایی نمایشگر ورودی','خواندن قابلیت VCP 0x60','نمایش مقادیر تشخیصی') { Read-SelectedDdc } })
+$script:BtnInstallCmm.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.05') @('بررسی فایل اجرایی','دریافت از منبع رسمی در صورت نیاز','اعتبارسنجی و ثبت وابستگی') { Set-WorkflowStep 1 'بررسی فایل اجرایی' 'نسخه محلی ControlMyMonitor بررسی می‌شود.'; $null = Install-ControlMyMonitor; Set-WorkflowStep 2 'دریافت و اعتبارسنجی' 'در صورت نیاز فایل رسمی دریافت و اعتبارسنجی می‌شود.'; Set-WorkflowStep 3 'ثبت وابستگی' 'وضعیت موتور DDC/CI و مسیر فایل به‌روزرسانی می‌شود.'; Update-ToolState; Write-AppLog 'DDC/CI helper installation completed.' } })
 $script:InputByteModeCombo.Add_SelectionChanged({
     if (-not $script:InputByteModeInitialized) { return }
     $selected = $script:InputByteModeCombo.SelectedItem
@@ -4705,10 +5136,10 @@ $script:InputByteModeCombo.Add_SelectionChanged({
         $script:InputByteModeInitialized = $false
         $script:InputByteModeCombo.SelectedValue = [bool]$script:Settings.ControlMyMonitorUseOnlyOneByte
         $script:InputByteModeInitialized = $true
-        Show-Message 'برای تغییر روش DDC/CI ابتدا به PC MODE برگرد تا نمایشگر ورودی در ویندوز فعال باشد.' 'PCDisplaySwitch' 'OK' 'Warning' | Out-Null
+        Show-Message (Get-LocalizedText 'msg.06') 'PCDisplaySwitch' 'OK' 'Warning' | Out-Null
         return
     }
-    Invoke-UiTask 'تغییر روش خواندن DDC/CI' @('اعتبارسنجی روش جدید','ذخیره تنظیم ControlMyMonitor','باطل‌کردن تأییدهای قدیمی') {
+    Invoke-UiTask (Get-LocalizedText 'msg.07') @('اعتبارسنجی روش جدید','ذخیره تنظیم ControlMyMonitor','باطل‌کردن تأییدهای قدیمی') {
         $script:Settings.ControlMyMonitorUseOnlyOneByte = $newMode
         try {
             Set-WorkflowStep 1 'اعتبارسنجی روش جدید' 'تنظیم UseOnlyOneByte برای VCP 0x60.'
@@ -4719,7 +5150,7 @@ $script:InputByteModeCombo.Add_SelectionChanged({
             Save-Settings
             Set-WorkflowStep 3 'باطل‌کردن تأییدهای قدیمی' 'چون روش خواندن تغییر کرده، هر دو ورودی باید دوباره بررسی شوند.'
             Write-AppLog ('ControlMyMonitor Input Select byte mode changed to UseOnlyOneByte=' + [int]$newMode + '; per-input visual confirmations were invalidated.')
-            Show-Message 'روش DDC/CI ذخیره شد. هر دو ورودی DP و HDMI باید دوباره با مشاهده واقعی تصویر تأیید شوند.' 'PCDisplaySwitch · روش DDC/CI' 'OK' 'Information' | Out-Null
+            Show-Message (Get-LocalizedText 'msg.08') 'PCDisplaySwitch · روش DDC/CI' 'OK' 'Information' | Out-Null
         } catch {
             $script:Settings.ControlMyMonitorUseOnlyOneByte = -not $newMode
             $script:InputByteModeInitialized = $false
@@ -4730,10 +5161,10 @@ $script:InputByteModeCombo.Add_SelectionChanged({
         }
     }
 })
-$script:BtnTestDp.Add_Click({ Invoke-UiTask 'آزمون ورودی DisplayPort' @('بررسی نمایشگر ورودی و کد انتخابی','ارسال فرمان DP','بررسی پاسخ DDC/CI','تأیید فیزیکی تصویر PC') { Invoke-InputTest 'DP' } })
-$script:BtnTestHdmi.Add_Click({ Invoke-UiTask 'آزمون ورودی HDMI' @('بررسی نمایشگر ورودی و کد انتخابی','ارسال فرمان HDMI','بررسی پاسخ DDC/CI','تأیید فیزیکی تصویر Console') { Invoke-InputTest 'HDMI' } })
+$script:BtnTestDp.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.09') @('بررسی نمایشگر ورودی و کد انتخابی','ارسال فرمان DP','بررسی پاسخ DDC/CI','تأیید فیزیکی تصویر PC') { Invoke-InputTest 'DP' } })
+$script:BtnTestHdmi.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.10') @('بررسی نمایشگر ورودی و کد انتخابی','ارسال فرمان HDMI','بررسی پاسخ DDC/CI','تأیید فیزیکی تصویر Console') { Invoke-InputTest 'HDMI' } })
 $script:BtnSaveInputs.Add_Click({
-    Invoke-UiTask 'ذخیره کدهای ورودی' @('اعتبارسنجی کدهای DP و HDMI','بررسی کالیبراسیون‌های تصویری','ذخیره تنظیمات ورودی') {
+    Invoke-UiTask (Get-LocalizedText 'msg.11') @('اعتبارسنجی کدهای DP و HDMI','بررسی کالیبراسیون‌های تصویری','ذخیره تنظیمات ورودی') {
         Set-WorkflowStep 1 'اعتبارسنجی کدهای DP و HDMI' 'هر دو کد باید معتبر، متفاوت و در بازه یک‌بایتی باشند.'
         Save-DeviceSelections
         $dpSelection = Get-InputSourceSelection 'DP'
@@ -4755,15 +5186,15 @@ $script:BtnSaveInputs.Add_Click({
         Save-Settings
         Write-AppLog ('Input values saved: DP ' + $script:Settings.DisplayPortInputValue + ', HDMI ' + $script:Settings.HdmiInputValue + '; both physical inputs reviewed=' + $script:Settings.InputMappingReviewed)
         if ($script:Settings.InputMappingReviewed) {
-            Show-Message 'هر دو ورودی DP و HDMI قبلاً برای همین نمایشگر ورودی و همین کدها از نظر تصویری تأیید شده‌اند. تعویض پروفایل مجاز است.' 'PCDisplaySwitch · ورودی‌ها آماده‌اند' 'OK' 'Information' | Out-Null
+            Show-Message (Get-LocalizedText 'msg.12') 'PCDisplaySwitch · ورودی‌ها آماده‌اند' 'OK' 'Information' | Out-Null
         } else {
-            Show-Message 'کدهای ورودی ذخیره شدند، اما هنوز هر دو سیگنال به‌صورت تصویری تأیید نشده‌اند. ابتدا تست DP و سپس HDMI را انجام بده. فقط زمانی Yes بزن که تصویر واقعی همان منبع روی نمایشگر ورودی دیده شود.' 'PCDisplaySwitch · تأیید ورودی لازم است' 'OK' 'Warning' | Out-Null
+            Show-Message (Get-LocalizedText 'msg.13') 'PCDisplaySwitch · تأیید ورودی لازم است' 'OK' 'Warning' | Out-Null
         }
     }
 })
-$script:BtnSaveLayout.Add_Click({ Invoke-UiTask 'ذخیره چیدمان PC' @('اعتبارسنجی دستگاه‌ها','تأیید ورودی DP','ذخیره فایل چیدمان','ثبت وضعیت نهایی') { Set-WorkflowStep 1 'اعتبارسنجی دستگاه‌ها' 'هر دو مانیتور و شناسه فیزیکی آن‌ها بررسی می‌شوند.'; Save-DeviceSelections; Set-WorkflowStep 2 'تأیید ورودی DP' 'تصویر واقعی دسکتاپ PC باید روی نمایشگر ورودی تأیید شود.'; Save-PCLayout -Force; Set-WorkflowStep 4 'ثبت وضعیت نهایی' 'چیدمان مانیتورها و موقعیت پنجره‌ها ذخیره می‌شوند.'; $null = Save-PCWindowLayout; Update-ToolState } })
-$script:BtnInstallTool.Add_Click({ Invoke-UiTask 'آماده‌سازی ابزار نمایشگر ویندوز' @('بررسی نسخه ابزار','دریافت از NirSoft در صورت نیاز','اعتبارسنجی SHA-256 و نصب') { Set-WorkflowStep 1 'بررسی نسخه ابزار' 'نسخه فعلی MultiMonitorTool بررسی می‌شود.'; $null = Install-MultiMonitorTool; Set-WorkflowStep 2 'اعتبارسنجی SHA-256' 'فایل دریافت‌شده با هش پین‌شده مقایسه می‌شود.'; Set-WorkflowStep 3 'ثبت و آماده‌سازی' 'مسیر ابزار و وضعیت وابستگی به‌روزرسانی می‌شود.'; Update-ToolState; Write-AppLog 'Windows display-layout helper installation completed.' } })
-$script:BtnAutoStart.Add_Click({ Invoke-UiTask 'تنظیم اجرای خودکار Windows' @('بررسی وضعیت فعلی','اعمال تنظیم کاربر','اعتبارسنجی Shortcut') { Set-WorkflowStep 1 'بررسی وضعیت فعلی' 'Shortcut اجرای خودکار کاربر جاری بررسی می‌شود.'; $enabled = -not (Test-AutoStartEnabled); Set-WorkflowStep 2 'اعمال تنظیم کاربر' 'اجرای خودکار همراه Windows تغییر می‌کند.'; Set-AutoStartWithWindows $enabled; Set-WorkflowStep 3 'اعتبارسنجی Shortcut' 'مسیر لانچر و حالت شروع در System Tray بررسی می‌شود.'; Write-AppLog ('Automatic startup ' + $(if ($enabled) { 'enabled' } else { 'disabled' }) + ' by user.') } })
+$script:BtnSaveLayout.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.14') @('اعتبارسنجی دستگاه‌ها','تأیید ورودی DP','ذخیره فایل چیدمان','ثبت وضعیت نهایی') { Set-WorkflowStep 1 'اعتبارسنجی دستگاه‌ها' 'هر دو مانیتور و شناسه فیزیکی آن‌ها بررسی می‌شوند.'; Save-DeviceSelections; Set-WorkflowStep 2 'تأیید ورودی DP' 'تصویر واقعی دسکتاپ PC باید روی نمایشگر ورودی تأیید شود.'; Save-PCLayout -Force; Set-WorkflowStep 4 'ثبت وضعیت نهایی' 'چیدمان مانیتورها و موقعیت پنجره‌ها ذخیره می‌شوند.'; $null = Save-PCWindowLayout; Update-ToolState } })
+$script:BtnInstallTool.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.15') @('بررسی نسخه ابزار','دریافت از NirSoft در صورت نیاز','اعتبارسنجی SHA-256 و نصب') { Set-WorkflowStep 1 'بررسی نسخه ابزار' 'نسخه فعلی MultiMonitorTool بررسی می‌شود.'; $null = Install-MultiMonitorTool; Set-WorkflowStep 2 'اعتبارسنجی SHA-256' 'فایل دریافت‌شده با هش پین‌شده مقایسه می‌شود.'; Set-WorkflowStep 3 'ثبت و آماده‌سازی' 'مسیر ابزار و وضعیت وابستگی به‌روزرسانی می‌شود.'; Update-ToolState; Write-AppLog 'Windows display-layout helper installation completed.' } })
+$script:BtnAutoStart.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.16') @('بررسی وضعیت فعلی','اعمال تنظیم کاربر','اعتبارسنجی Shortcut') { Set-WorkflowStep 1 'بررسی وضعیت فعلی' 'Shortcut اجرای خودکار کاربر جاری بررسی می‌شود.'; $enabled = -not (Test-AutoStartEnabled); Set-WorkflowStep 2 'اعمال تنظیم کاربر' 'اجرای خودکار همراه Windows تغییر می‌کند.'; Set-AutoStartWithWindows $enabled; Set-WorkflowStep 3 'اعتبارسنجی Shortcut' 'مسیر لانچر و حالت شروع در System Tray بررسی می‌شود.'; Write-AppLog ('Automatic startup ' + $(if ($enabled) { 'enabled' } else { 'disabled' }) + ' by user.') } })
 $script:BtnAutomationSettings.Add_Click({ Show-PCDisplaySwitchAutomationSettings })
 $script:ChkStrictSecondScreenOnly.IsChecked = [bool]$script:Settings.StrictSecondScreenOnly
 $script:ChkStrictSecondScreenOnly.Add_Click({
@@ -4771,7 +5202,7 @@ $script:ChkStrictSecondScreenOnly.Add_Click({
         $script:ChkStrictSecondScreenOnly.IsChecked = [bool]$script:Settings.StrictSecondScreenOnly
         return
     }
-    Invoke-UiTask 'تغییر روش نمایشگر Console' @('اعتبارسنجی وضعیت فعلی','ذخیره روش انتخاب‌شده') {
+    Invoke-UiTask (Get-LocalizedText 'msg.17') @('اعتبارسنجی وضعیت فعلی','ذخیره روش انتخاب‌شده') {
         if ([string]$script:Settings.LastMode -eq 'PS5') {
             $script:ChkStrictSecondScreenOnly.IsChecked = [bool]$script:Settings.StrictSecondScreenOnly
             throw 'برای تغییر رفتار Console MODE ابتدا به PC MODE برگرد.'
@@ -4783,9 +5214,9 @@ $script:ChkStrictSecondScreenOnly.Add_Click({
         Save-Settings
         Write-AppLog ('Strict Second Screen Only setting changed to ' + $script:Settings.StrictSecondScreenOnly)
         if ($script:Settings.StrictSecondScreenOnly) {
-            Show-Message 'حالت واقعی فقط نمایشگر نمایشگر دوم انتخاب شد. در Console MODE خروجی نمایشگر ورودی از ویندوز غیرفعال می‌شود؛ بازشناسایی آن در PC MODE ممکن است باعث مذاکره مجدد خروجی درایور گرافیک شود.' 'PCDisplaySwitch · حالت نمایشگر' 'OK' 'Warning' | Out-Null
+            Show-Message (Get-LocalizedText 'msg.18') 'PCDisplaySwitch · حالت نمایشگر' 'OK' 'Warning' | Out-Null
         } else {
-            Show-Message 'حالت امن انتخاب شد. نمایشگر ورودی در ویندوز متصل می‌ماند تا احتمال بازشناسایی و مذاکره مجدد خروجی درایور گرافیک کاهش یابد.' 'PCDisplaySwitch · حالت نمایشگر' 'OK' 'Information' | Out-Null
+            Show-Message (Get-LocalizedText 'msg.19') 'PCDisplaySwitch · حالت نمایشگر' 'OK' 'Information' | Out-Null
         }
     }
 })
@@ -4798,7 +5229,7 @@ $script:BtnPs5Mode.Add_Click({
     catch { Write-AppLog ('Console mode failed: ' + $_.Exception.Message); Show-Message $_.Exception.Message 'PCDisplaySwitch' 'OK' 'Error' | Out-Null }
 })
 $script:BtnClearLog.Add_Click({
-    Invoke-UiTask 'پاک‌کردن گزارش عملیات' @('پاک‌کردن فهرست رویدادها','ذخیره وضعیت گزارش') {
+    Invoke-UiTask (Get-LocalizedText 'msg.20') @('پاک‌کردن فهرست رویدادها','ذخیره وضعیت گزارش') {
         Set-WorkflowStep 1 'پاک‌کردن فهرست رویدادها' 'رویدادهای فعلی از پنل Activity حذف می‌شوند.'
         $script:LogList.Items.Clear()
         if (Test-Path -LiteralPath $LogPath) { Set-Content -LiteralPath $LogPath -Value '' -Encoding UTF8 }
@@ -4819,13 +5250,24 @@ $null = Set-LocalImage 'TitleLogoImage' 'logo.png'
 $null = Set-LocalImage 'HeroLogoImage' 'logo-symbol.png'
 
 # Window lifecycle and tray cleanup.
-$Window.Add_StateChanged({ if ($Window.WindowState -eq [System.Windows.WindowState]::Minimized) { $Window.Hide() } })
+function Update-WindowChromeState {
+    $maximized = ($Window.WindowState -eq [System.Windows.WindowState]::Maximized)
+    if ($script:MaximizeIcon) { $script:MaximizeIcon.Visibility = if ($maximized) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible } }
+    if ($script:RestoreIcon) { $script:RestoreIcon.Visibility = if ($maximized) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed } }
+    if ($script:MaxButton) { $script:MaxButton.ToolTip = Get-LocalizedText $(if ($maximized) { 'ui.80' } else { 'ui.79' }) }
+}
+Update-WindowChromeState
+$Window.Add_StateChanged({
+    Update-WindowChromeState
+    if ($Window.WindowState -eq [System.Windows.WindowState]::Minimized) { $Window.Hide() }
+})
 $Window.Add_Closed({
     # The main window is modeless; stop the dispatcher only after an explicit close.
     try { $Window.Dispatcher.BeginInvokeShutdown([System.Windows.Threading.DispatcherPriority]::Normal) } catch { }
 })
 $Window.Add_Closing({
     try { Stop-PS5WindowPlacementWatcher } catch { }
+    try { Stop-DisplayChangeWatcher } catch { }
     try { Stop-PCDisplaySwitchAutomation } catch { Write-AppLog ('Automation cleanup warning: ' + $_.Exception.Message) }
     try {
         foreach ($hotKeyId in $script:RegisteredHotKeys) { [void][PCDisplaySwitchNative.Native]::UnregisterApplicationHotKey($script:HotKeyHandle, $hotKeyId) }
@@ -4871,6 +5313,7 @@ function Invoke-DeferredStartup {
         elseif ($script:DastkhatFontPending) { Write-AppLog 'Dastkhat font will finish downloading in the background.' }
         else { Write-AppLog ('Using the consistent system font fallback. ' + $script:DastkhatFontWarning) }
         try { Enable-FirstMonitorPrimary 'Startup' } catch { Write-AppLog ('Could not set the first monitor as primary at startup: ' + $_.Exception.Message) }
+        try { Start-DisplayChangeWatcher; Request-PrimaryReconcile } catch { Write-AppLog ('Display-change monitoring could not start: ' + $_.Exception.Message) }
         try { Move-WindowToSecondary } catch { Write-AppLog ('Could not position the window on the secondary display: ' + $_.Exception.Message) }
         if ([string]$script:Settings.LastMode -eq 'PS5') {
             try { Start-PS5WindowPlacementWatcher } catch { Write-AppLog ('Could not start Console window placement watcher: ' + $_.Exception.Message) }

@@ -83,7 +83,7 @@ $buildChannel = [string]$buildManifest.release_channel
 $requiredFiles = @(
     'PCDisplaySwitch.ps1', 'Start-PCDisplaySwitch.ps1', 'Run-PCDisplaySwitch.cmd', 'Run-PCDisplaySwitch.vbs',
     'Test-PCDisplaySwitch.ps1', 'Diagnose-PCDisplaySwitch-DDC.ps1', 'Recover-PC-Display.ps1',
-    'Install-PCDisplaySwitch.ps1', 'Install.cmd', 'Uninstall-PCDisplaySwitch.ps1', 'Uninstall.cmd', 'README_FA.md', 'BUILD_MANIFEST.json', 'QA_STATIC_RESULTS.json', 'assets\pcdisplayswitch.ico'
+    'Install-PCDisplaySwitch.ps1', 'Install.cmd', 'Uninstall-PCDisplaySwitch.ps1', 'Uninstall.cmd', 'README_FA.md', 'BUILD_MANIFEST.json', 'QA_STATIC_RESULTS.json', 'assets\pcdisplayswitch.ico', 'PCDisplaySwitch.Localization.ps1', 'PCDisplaySwitch.Automation.ps1', 'locales\en-US.json', 'locales\fa-IR.json'
 )
 foreach ($relativePath in $requiredFiles) {
     $path = Join-Path $sourceRoot $relativePath

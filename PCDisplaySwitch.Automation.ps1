@@ -1,5 +1,23 @@
 ﻿# Optional automation features for PCDisplaySwitch. Dot-sourced by the main WPF script.
 
+# The main script runs under Set-StrictMode -Version Latest, where reading a never-assigned variable
+# throws. Every script-scope variable this module reads must therefore exist before any function runs.
+$script:ActivePcHotkeySpec = $null
+$script:ActiveConsoleHotkeySpec = $null
+$script:LifecycleHooksInitialized = $false
+$script:LifecycleStartedAt = $null
+$script:PowerModeHandler = $null
+$script:SessionEndingHandler = $null
+$script:SystemEventBridge = $null
+$script:SystemEventCallback = $null
+$script:ApiListener = $null
+$script:ApiQueue = $null
+$script:ApiStatus = $null
+$script:ApiTimer = $null
+$script:ApiPowerShell = $null
+$script:ApiRunspace = $null
+$script:ApiAsync = $null
+
 function ConvertTo-PCDSHotkeySpec([string]$Shortcut) {
     if ([string]::IsNullOrWhiteSpace($Shortcut)) { throw 'Hotkey cannot be empty.' }
     $parts = @($Shortcut.Split('+') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -171,11 +189,68 @@ namespace PCDisplaySwitchPower {
 }
 '@ -ErrorAction Stop
     }
+    if (-not ('PCDisplaySwitchPower.UiBridge' -as [type])) {
+        # Microsoft.Win32.SystemEvents raises events on its own background thread, which has no
+        # PowerShell runspace, so a scriptblock delegate attached directly never runs. This native
+        # handler posts each event to the captured UI SynchronizationContext, where the PowerShell
+        # callback runs on the runspace thread.
+        Add-Type -TypeDefinition @'
+using System;
+using System.Threading;
+namespace PCDisplaySwitchPower {
+    public sealed class UiBridge {
+        private readonly SynchronizationContext _context;
+        private readonly Action<string, object> _callback;
+        private readonly int _timeoutMs;
+        public UiBridge(SynchronizationContext context, Action<string, object> callback, int timeoutMs) {
+            if (context == null) throw new ArgumentNullException("context");
+            if (callback == null) throw new ArgumentNullException("callback");
+            _context = context; _callback = callback; _timeoutMs = timeoutMs;
+        }
+        // True when the UI thread finished the callback within the timeout.
+        public bool Raise(string kind, object args) {
+            // The dispatcher may not run a queued callback before the timeout. Do not dispose
+            // a signal that the queued delegate could still touch, and discard work that timed out
+            // before it started.
+            int state = 0; // 0=queued, 1=running, 2=completed, 3=cancelled before start
+            var done = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            try {
+                _context.Post(delegate(object ignored) {
+                    if (Interlocked.CompareExchange(ref state, 1, 0) != 0) return;
+                    try { _callback(kind, args); }
+                    catch { }
+                    finally {
+                        Interlocked.Exchange(ref state, 2);
+                        done.TrySetResult(true);
+                    }
+                }, null);
+            } catch {
+                Interlocked.CompareExchange(ref state, 3, 0);
+                return false;
+            }
+            if (done.Task.Wait(_timeoutMs)) return true;
+            Interlocked.CompareExchange(ref state, 3, 0);
+            return false;
+        }
+        public void OnPower(object sender, EventArgs e) { Raise("Power", e); }
+        public void OnSessionEnding(object sender, EventArgs e) { Raise("SessionEnding", e); }
+    }
+}
+'@ -ErrorAction Stop
+    }
     $script:LifecycleStartedAt = Get-Date
     try { [void][PCDisplaySwitchPower.Native]::SetProcessShutdownParameters(0x100,0) }
     catch { Write-AppLog ('Could not set shutdown notification priority: ' + $_.Exception.Message) }
-    $script:PowerModeHandler=[Microsoft.Win32.PowerModeChangedEventHandler]{param($sender,$e) if($e.Mode -eq [Microsoft.Win32.PowerModes]::Suspend){Invoke-PCDSLifecycleInputSwitch 'Sleep'}}
-    $script:SessionEndingHandler=[Microsoft.Win32.SessionEndingEventHandler]{param($sender,$e) Invoke-PCDSLifecycleInputSwitch 'ShutdownOrLogoff' $e}
+    $context = [System.Threading.SynchronizationContext]::Current
+    if (-not $context) { $context = New-Object System.Windows.Threading.DispatcherSynchronizationContext -ArgumentList $Window.Dispatcher }
+    $script:SystemEventCallback = [Action[string,object]]{
+        param($kind, $e)
+        if ($kind -eq 'Power') { if ($e.Mode -eq [Microsoft.Win32.PowerModes]::Suspend) { Invoke-PCDSLifecycleInputSwitch 'Sleep' } }
+        elseif ($kind -eq 'SessionEnding') { Invoke-PCDSLifecycleInputSwitch 'ShutdownOrLogoff' $e }
+    }
+    $script:SystemEventBridge = New-Object PCDisplaySwitchPower.UiBridge -ArgumentList $context, $script:SystemEventCallback, 9000
+    $script:PowerModeHandler = [Delegate]::CreateDelegate([Microsoft.Win32.PowerModeChangedEventHandler], $script:SystemEventBridge, 'OnPower')
+    $script:SessionEndingHandler = [Delegate]::CreateDelegate([Microsoft.Win32.SessionEndingEventHandler], $script:SystemEventBridge, 'OnSessionEnding')
     [Microsoft.Win32.SystemEvents]::add_PowerModeChanged($script:PowerModeHandler)
     [Microsoft.Win32.SystemEvents]::add_SessionEnding($script:SessionEndingHandler)
     $script:LifecycleHooksInitialized=$true
@@ -184,7 +259,7 @@ function Stop-PCDSLifecycleHooks {
     if(-not $script:LifecycleHooksInitialized){return}
     try{[Microsoft.Win32.SystemEvents]::remove_PowerModeChanged($script:PowerModeHandler)}catch{}
     try{[Microsoft.Win32.SystemEvents]::remove_SessionEnding($script:SessionEndingHandler)}catch{}
-    $script:PowerModeHandler=$null;$script:SessionEndingHandler=$null;$script:LifecycleHooksInitialized=$false
+    $script:PowerModeHandler=$null;$script:SessionEndingHandler=$null;$script:SystemEventBridge=$null;$script:SystemEventCallback=$null;$script:LifecycleHooksInitialized=$false
 }
 
 function Start-PCDSLocalApi {
@@ -247,29 +322,29 @@ function Stop-PCDSLocalApi {
 }
 
 function Show-PCDisplaySwitchAutomationSettings {
-    $d=New-Object System.Windows.Window;$d.Title='تنظیمات پیشرفته و اتوماسیون';$d.Owner=$Window;$d.Width=620;$d.SizeToContent='Height';$d.WindowStartupLocation='CenterOwner';$d.ResizeMode='NoResize';$d.FlowDirection='RightToLeft';$d.FontFamily=$Window.FontFamily;$d.Background=$Window.Resources['PanelBackgroundBrush']
+    $d=New-Object System.Windows.Window;$d.Title=(ConvertTo-LocalizedRuntimeText 'تنظیمات پیشرفته و اتوماسیون');$d.Owner=$Window;$d.Width=620;$d.SizeToContent='Height';$d.WindowStartupLocation='CenterOwner';$d.ResizeMode='NoResize';$d.FlowDirection='RightToLeft';$d.FontFamily=$Window.FontFamily;$d.Background=$Window.Resources['PanelBackgroundBrush']
     $p=New-Object System.Windows.Controls.StackPanel;$p.Margin=[System.Windows.Thickness]::new(20)
     $pc=New-Object System.Windows.Controls.TextBox;$pc.Text=[string]$script:Settings.PcHotkey;$pc.FlowDirection='LeftToRight';$console=New-Object System.Windows.Controls.TextBox;$console.Text=[string]$script:Settings.ConsoleHotkey;$console.FlowDirection='LeftToRight'
-    $life=New-Object System.Windows.Controls.CheckBox;Set-UiContentText $life 'تغییر ورودی هنگام Sleep و Shutdown';$life.IsChecked=[bool]$script:Settings.LifecycleSwitchEnabled
+    $life=New-Object System.Windows.Controls.CheckBox;Set-UiContentText $life (ConvertTo-LocalizedRuntimeText 'تغییر ورودی هنگام Sleep و Shutdown');$life.IsChecked=[bool]$script:Settings.LifecycleSwitchEnabled
     $target=New-Object System.Windows.Controls.ComboBox;[void]$target.Items.Add('PC / DisplayPort');[void]$target.Items.Add('Console / HDMI');$target.SelectedIndex=if($script:Settings.LifecycleTarget -eq 'PC'){0}else{1}
-    $api=New-Object System.Windows.Controls.CheckBox;Set-UiContentText $api 'فعال‌سازی HTTP API محلی';$api.IsChecked=[bool]$script:Settings.LocalApiEnabled
+    $api=New-Object System.Windows.Controls.CheckBox;Set-UiContentText $api (ConvertTo-LocalizedRuntimeText 'فعال‌سازی HTTP API محلی');$api.IsChecked=[bool]$script:Settings.LocalApiEnabled
     $port=New-Object System.Windows.Controls.TextBox;$port.Text=[string]$script:Settings.LocalApiPort;$port.FlowDirection='LeftToRight'
     $token=New-Object System.Windows.Controls.TextBox;$token.Text=[string]$script:Settings.LocalApiToken;$token.IsReadOnly=$true;$token.FlowDirection='LeftToRight'
-    $newToken=New-Object System.Windows.Controls.Button;Set-UiContentText $newToken 'تولید توکن جدید';$newToken.Add_Click({$b=[byte[]]::new(32);$r=[Security.Cryptography.RandomNumberGenerator]::Create();try{$r.GetBytes($b)}finally{$r.Dispose()};$token.Text=[Convert]::ToBase64String($b).TrimEnd('=').Replace('+','-').Replace('/','_')}.GetNewClosure())
+    $newToken=New-Object System.Windows.Controls.Button;Set-UiContentText $newToken (ConvertTo-LocalizedRuntimeText 'تولید توکن جدید');$newToken.Add_Click({$b=[byte[]]::new(32);$r=[Security.Cryptography.RandomNumberGenerator]::Create();try{$r.GetBytes($b)}finally{$r.Dispose()};$token.Text=[Convert]::ToBase64String($b).TrimEnd('=').Replace('+','-').Replace('/','_')}.GetNewClosure())
     $fields=@(
-      [pscustomobject]@{Label='میانبر PC';Control=$pc},
-      [pscustomobject]@{Label='میانبر Console';Control=$console},
-      [pscustomobject]@{Label='هنگام رویداد Power';Control=$life},
-      [pscustomobject]@{Label='ورودی مقصد';Control=$target},
+      [pscustomobject]@{Label=(ConvertTo-LocalizedRuntimeText 'میانبر PC');Control=$pc},
+      [pscustomobject]@{Label=(ConvertTo-LocalizedRuntimeText 'میانبر Console');Control=$console},
+      [pscustomobject]@{Label=(ConvertTo-LocalizedRuntimeText 'هنگام رویداد Power');Control=$life},
+      [pscustomobject]@{Label=(ConvertTo-LocalizedRuntimeText 'ورودی مقصد');Control=$target},
       [pscustomobject]@{Label='Local API';Control=$api},
-      [pscustomobject]@{Label='پورت API';Control=$port},
-      [pscustomobject]@{Label='توکن Bearer';Control=$token}
+      [pscustomobject]@{Label=(ConvertTo-LocalizedRuntimeText 'پورت API');Control=$port},
+      [pscustomobject]@{Label=(ConvertTo-LocalizedRuntimeText 'توکن Bearer');Control=$token}
     )
     foreach($field in $fields){$l=New-Object System.Windows.Controls.TextBlock;Set-UiTextBlockText $l $field.Label;$l.Margin=[System.Windows.Thickness]::new(0,7,0,4);[void]$p.Children.Add($l);[void]$p.Children.Add($field.Control)}
     [void]$p.Children.Add($newToken)
-    $hint=New-Object System.Windows.Controls.TextBlock;Set-UiTextBlockText $hint 'API فقط روی 127.0.0.1 گوش می‌دهد. فرمان Sleep/Shutdown فقط VCP 0x60 را می‌فرستد؛ تغییر توپولوژی و تأیید تصویری انجام نمی‌شود. توکن را محرمانه نگه دار.';$hint.TextWrapping='Wrap';$hint.Margin=[System.Windows.Thickness]::new(0,10,0,10);[void]$p.Children.Add($hint)
-    $save=New-Object System.Windows.Controls.Button;Set-UiContentText $save 'ذخیره';$save.Padding=[System.Windows.Thickness]::new(14,8,14,8)
-    $cancel=New-Object System.Windows.Controls.Button;Set-UiContentText $cancel 'انصراف';$cancel.Padding=[System.Windows.Thickness]::new(14,8,14,8)
+    $hint=New-Object System.Windows.Controls.TextBlock;Set-UiTextBlockText $hint (ConvertTo-LocalizedRuntimeText 'API فقط روی 127.0.0.1 گوش می‌دهد. فرمان Sleep/Shutdown فقط VCP 0x60 را می‌فرستد؛ تغییر توپولوژی و تأیید تصویری انجام نمی‌شود. توکن را محرمانه نگه دار.');$hint.TextWrapping='Wrap';$hint.Margin=[System.Windows.Thickness]::new(0,10,0,10);[void]$p.Children.Add($hint)
+    $save=New-Object System.Windows.Controls.Button;Set-UiContentText $save (ConvertTo-LocalizedRuntimeText 'ذخیره');$save.Padding=[System.Windows.Thickness]::new(14,8,14,8)
+    $cancel=New-Object System.Windows.Controls.Button;Set-UiContentText $cancel (ConvertTo-LocalizedRuntimeText 'انصراف');$cancel.Padding=[System.Windows.Thickness]::new(14,8,14,8)
     $row=New-Object System.Windows.Controls.StackPanel;$row.Orientation='Horizontal';[void]$row.Children.Add($save);[void]$row.Children.Add($cancel);[void]$p.Children.Add($row);$d.Content=$p
     $save.Add_Click({
       $oldPc=[string]$script:Settings.PcHotkey;$oldConsole=[string]$script:Settings.ConsoleHotkey

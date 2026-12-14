@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$ResultsPath,
     [ValidateSet('Auto', 'Source', 'Package')][string]$Mode = 'Auto'
@@ -86,6 +86,34 @@ try {
     }
 
     $source = [System.IO.File]::ReadAllText($MainScript, [System.Text.Encoding]::UTF8)
+    $localizationSource = [System.IO.File]::ReadAllText((Join-Path $Root 'PCDisplaySwitch.Localization.ps1'), [System.Text.Encoding]::UTF8)
+    $chromeIconSource = [regex]::Match($source, '(?s)<Button x:Name="LanguageButton".*?<Button x:Name="MinButton"').Value
+    # Every script the main file dot-sources must be listed as required by the installer, or a packaged
+    # install would start and crash on the missing file.
+    $installerSource = Get-Content -LiteralPath (Join-Path $Root 'Install-PCDisplaySwitch.ps1') -Raw -Encoding UTF8
+    foreach ($m in [regex]::Matches($source, "(?m)^\s*\.\s+\(Join-Path\s+\`$PSScriptRoot\s+'([^']+)'\)")) {
+        $dep = $m.Groups[1].Value
+        Assert-Test (Test-Path -LiteralPath (Join-Path $Root $dep) -PathType Leaf) ("Dot-sourced dependency exists: $dep")
+        Assert-Test ($installerSource.Contains("'" + $dep + "'")) ("Installer requires dot-sourced dependency: $dep")
+    }
+    $faLocale = Get-Content -LiteralPath (Join-Path $Root 'locales\fa-IR.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $enLocale = Get-Content -LiteralPath (Join-Path $Root 'locales\en-US.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+
+    # Behavioural regression suites (run in a child host of the same PowerShell edition).
+    $hostExe = (Get-Process -Id $PID).Path
+    foreach ($suite in @(
+        @{ File = 'Automation.Tests.ps1'; Name = 'Automation module: StrictMode-safe initialisation and UI-thread event bridge' },
+        @{ File = 'RuntimeCatalog.Tests.ps1'; Name = 'Localization: every Persian runtime string has an English translation; fa-IR is unchanged' },
+        @{ File = 'AutoConfigure.Tests.ps1'; Name = 'Auto Configure: section 2 input codes and read-back confirmation; HDMI test always returns to DP' },
+        @{ File = 'PrimaryMonitor.Tests.ps1'; Name = 'Primary monitor: identification, planning, reconcile and no-rebind regression suite' })) {
+        $suitePath = Join-Path $Root ('tests\' + $suite.File)
+        if (Test-Path -LiteralPath $suitePath -PathType Leaf) {
+            $suiteOutput = & $hostExe -NoProfile -ExecutionPolicy Bypass -File $suitePath 2>&1 | Out-String
+            Assert-Test ($LASTEXITCODE -eq 0 -and $suiteOutput -match 'ALL PASS') $suite.Name (($suiteOutput -split "`n" | Where-Object { $_ -match '^FAIL' }) -join '; ')
+        } else {
+            Skip-Test $suite.Name 'The tests directory is not part of the packaged payload.' 'artifact'
+        }
+    }
     Assert-Test ($source -match 'window layout contains more than 250' -and $source -match 'Saved monitor unavailable') 'Workspace restore validates snapshots and falls back when a saved monitor is disconnected'
     Assert-Test ($source -match 'PCDisplaySwitch.Automation.ps1' -and $source -match 'BtnAutomationSettings') 'Advanced automation module is loaded and reachable from Setup UI'
     Assert-Test ($source -match 'device-bound visual calibration' -and $source -match 'Test-InputVisualConfirmation \$Mode \$DeviceId') 'Saved input confirmation is bound to the exact ASUS identity and selected VCP code'
@@ -142,27 +170,32 @@ try {
     Assert-Test ($source -match 'DispatcherFrame' -and $source -match 'Dispatcher]::PushFrame' -and $source -notmatch 'Application]::DoEvents') 'Workflow yields through the WPF dispatcher without nested WinForms DoEvents'
     Assert-Test ($source -match 'CacheMode = New-Object System.Windows.Media.BitmapCache' -and $source -match 'RenderingBias]::Performance') 'Busy overlay blur is cached and configured for rendering performance'
     Assert-Test ($source -match 'Cursor.*Hand' -and $source -match 'IsHitTestVisibleInChrome' -and $source -match 'CloseWindowChromeButton') 'Titlebar controls have hand cursors and explicit WindowChrome hit testing'
+    Assert-Test ($source -match 'x:Name="MaxButton"' -and $source -match 'x:Name="MaximizeIcon"' -and $source -match 'x:Name="RestoreIcon"' -and $source -match 'MaxButton.Add_Click' -and $source -match 'WindowState.*Maximized') 'Titlebar provides a functional maximize/restore control with state-aware vector icons'
+    Assert-Test ($chromeIconSource -match 'x:Name="LanguageIcon"' -and $chromeIconSource -match 'ThemeSunIcon' -and $chromeIconSource -match 'ThemeMoonIcon' -and $chromeIconSource -notmatch 'Segoe MDL2 Assets|&#xE774;|&#xE708;') 'Theme and language controls use font-independent vector artwork'
+    Assert-Test ($source -match 'Show-LanguageSelector \$PSScriptRoot \$Window' -and $localizationSource -match 'AllowsTransparency = \$true' -and $localizationSource -match 'BlurEffect' -and $localizationSource -match 'WindowStyle = \[Windows.WindowStyle\]::None') 'Language selection uses a borderless overlay with a blurred app backdrop'
+    Assert-Test ($localizationSource -match '<Style x:Key="Card" TargetType="RadioButton"><Setter Property="Cursor" Value="Hand"' -and $localizationSource -match '<Style x:Key="Primary" TargetType="Button"><Setter Property="Cursor" Value="Hand"' -and $localizationSource -match '<Style x:Key="Icon" TargetType="Button"><Setter Property="Cursor" Value="Hand"') 'Language choices and continue/close actions use the click cursor'
+    Assert-Test ($source -match 'ToolTip="\{\{ui\.79\}\}"' -and $source -match 'MaxButton\.ToolTip = Get-LocalizedText' -and $source -match "'ui\.79'" -and $source -match "'ui\.80'" -and $faLocale.'ui.79' -eq 'بزرگ‌نمایی پنجره' -and $faLocale.'ui.80' -eq 'بازگردانی اندازهٔ پنجره' -and $enLocale.'ui.79' -eq 'Maximize window' -and $enLocale.'ui.80' -eq 'Restore window') 'Maximize and restore tooltips are localized'
     Assert-Test ($source -match 'HeroOverlayBrush' -and $source -match 'CornerRadius=\"19\"' -and $source -match 'HeroLogoBackgroundBrush') 'Hero banner uses rounded overlay and theme-aware surfaces'
     Assert-Test ($source -match 'BusyPanelBackgroundBrush' -and $source -match 'BusyPanelBorderBrush' -and $source -match 'BusyPrimaryTextBrush') 'Busy overlay follows the active light/dark palette'
     Assert-Test ($source -match 'LogSelectedBrush' -and $source -match 'NavActiveBrush' -and $source -match 'SecondaryButtonBackgroundBrush') 'Interactive surfaces use semantic theme resources'
-    Assert-Test ($source -match 'FlowDirection="RightToLeft" xml:lang="fa-IR"' -and $source -match 'function Test-ContainsRtlScript') 'Main WPF root defaults to Persian RTL while each text control selects its own script direction'
+    Assert-Test ($source -match 'FlowDirection="\{\{flow\}\}" xml:lang="\{\{lang\}\}"' -and $source -match 'function Test-ContainsRtlScript') 'Main WPF root takes direction and language from the selected UI language while each text control selects its own script direction'
     Assert-Test ($source -match 'x:Name="NavAbout"' -and $source -match 'x:Name="AboutPage"' -and $source -match "Set-Page 'about'") 'About page is reachable through the application navigation'
     Assert-Test ($source -match 'https://matinshahabadi.ir/' -and $source -match 'https://github.com/power0matin') 'About page contains the developer website and GitHub profile links'
-    Assert-Test ($source -match 'چرا ساخته شد؟' -and $source -match 'DDC/CI' -and $source -match 'VCP 0x60') 'About page explains purpose and hardware compatibility'
+    Assert-Test ($source -match 'Text="\{\{ui\.66\}\}"' -and $faLocale.'ui.66' -eq 'چرا ساخته شد؟' -and $enLocale.'ui.66' -eq 'Why was it built?' -and (($enLocale.PSObject.Properties.Value -join ' ') -match 'DDC/CI') -and (($enLocale.PSObject.Properties.Value -join ' ') -match 'VCP 0x60')) 'About page explains purpose and hardware compatibility (localized)'
     Assert-Test ($source -match 'TextAlignment = \[System\.Windows\.TextAlignment\]::Left' -and $source -match 'HorizontalAlignment = \[System\.Windows\.HorizontalAlignment\]::Stretch') 'Persian RTL text uses the flow start edge and renders right-aligned across the available width'
     Assert-Test ($source -match 'ButtonBase' -and $source -match 'Controls\.ComboBox' -and $source -match 'Controls\.ComboBoxItem' -and $source -match 'Controls\.ListBoxItem' -and $source -match 'Controls\.TreeViewItem' -and $source -match 'Controls\.TabItem' -and $source -match 'Controls\.MenuItem' -and $source -match 'Cursors\]::Hand') 'All standard clickable controls receive a hand cursor'
     Assert-Test ($source -match '\$trayMenu\.Cursor = \[System\.Windows\.Forms\.Cursors\]::Hand' -and $source -notmatch '\$trayItem\.Cursor') 'WinForms tray menu uses the supported parent ToolStrip cursor'
     Assert-Test ($source -match 'x:Key="FieldComboItem" TargetType="ComboBoxItem"' -and $source -match 'Cursor" Value="Hand"') 'ComboBox popup items use the hand cursor'
-    Assert-Test ($source -match 'DockPanel.Dock="Top" FlowDirection="RightToLeft"' -and $source -match 'Text="رویدادهای اخیر"[^>]*TextAlignment="Left"') 'Activity page heading is full-width and right-aligned'
+    Assert-Test ($source -match 'DockPanel.Dock="Top" FlowDirection="\{\{flow\}\}"' -and $source -match 'Text="\{\{ui\.56\}\}"[^>]*TextAlignment="Left"' -and $faLocale.'ui.56' -eq 'رویدادهای اخیر') 'Activity page heading is full-width and follows the UI language direction'
     Assert-Test ($source -match 'FriendlyName -like ''\*ASUS\*' -or $source -match 'AttachedToDesktop.*Select-Object -First 1') 'Display discovery supports generic Windows displays'
     Assert-Test ($source -match 'if \(-not \$asus\) \{ throw ''نمایشگر دارای ورودی قابل‌تغییر انتخاب نشده است') 'Auto Configure no longer requires a specific monitor manufacturer'
-    Assert-Test ($source -match 'Text=\"نمایشگر ورودی\"' -and $source -match 'Text=\"نمایشگر دوم Windows\"' -and $source -notmatch 'Text=\"ASUS VG248QG\"') 'Default dashboard labels are hardware-neutral'
+    Assert-Test ($source -match 'Text="\{\{ui\.22\}\}"' -and $source -match 'Text="\{\{ui\.24\}\}"' -and $faLocale.'ui.22' -eq 'نمایشگر ورودی' -and $faLocale.'ui.24' -eq 'نمایشگر دوم Windows' -and $enLocale.'ui.22' -eq 'Input display' -and $source -notmatch 'Text="ASUS VG248QG"') 'Default dashboard labels are hardware-neutral'
     Assert-Test ($source -notmatch 'TextAlignment\]::Right' -and $source -notmatch 'TextAlignment="Right"' -and $source -notmatch 'Property="TextAlignment" Value="Right"' -and $source -notmatch 'HorizontalContentAlignment\]::Right' -and $source -notmatch 'Property="HorizontalContentAlignment" Value="Right"' -and $source -notmatch 'HorizontalAlignment="Right"') 'RTL alignment is flow-relative: no explicit Right alignment remains that would push Persian text to the visual left'
     Assert-Test ($source -match 'Apply-UiBidiToLogicalTree \$Window' -and $source -match 'node.FontFamily = \$Root.FontFamily') 'Every framework control inherits the selected application font'
     Assert-Test ($source -match '<Style TargetType="ToolTip">' -and $source -match 'DynamicResource AppFontFamily' -and $source -match 'PlacementTarget.FlowDirection') 'Tooltips inherit the app font and direction of their owning controls'
     Assert-Test ($source -match '<Style x:Key="FieldComboItem" TargetType="ComboBoxItem">' -and $source -match '(?s)FieldComboItem.*?DynamicResource AppFontFamily') 'ComboBox popup items use the same verified app font'
     Assert-Test ($source.Contains('$Window.Resources[''AppFontFamily''] = $Window.FontFamily') -and $source -match 'DynamicResource AppFontFamily') 'The verified selected typeface is published as the application-wide popup font resource'
-    Assert-Test ($source -match 'InputByteModeCombo" FlowDirection="RightToLeft"' -and $source -match 'ConvertTo-BidiSafeText ''حالت کامل \(UseOnlyOneByte=0\)''') 'Persian ComboBox items with embedded English are RTL and isolate the English tokens'
+    Assert-Test ($source -match 'InputByteModeCombo" FlowDirection="\{\{flow\}\}"' -and $source -match 'ConvertTo-BidiSafeText \(ConvertTo-LocalizedRuntimeText ''حالت کامل \(UseOnlyOneByte=0\)''\)') 'ComboBox items with embedded English follow the UI direction and isolate the English tokens'
     Assert-Test ($source -match 'Set-UiTextBoxDirection' -and $source -match 'System.Windows.Controls.TextBox') 'TextBox inputs and diagnostics receive the same app font and script-aware direction'
     Assert-Test ($source -match '\$Text = \$Text.Replace\(\[string\]\[char\]0x2066' -and $source -match '\[string\]\[char\]0x2069') 'Bidi formatting is idempotent and avoids nesting duplicate isolates'
     Assert-Test ($source -match '\$Control.FontFamily = \$Window.FontFamily' -and $source -match 'function Set-UiDiagnosticText') 'Technical diagnostic text also uses the primary application font'
@@ -173,12 +206,12 @@ try {
     Assert-Test ($source -match 'Initialize-DastkhatFont' -and $source -match 'Get-GitBlobSha1' -and $source -match 'Dastkhat v1.220' -and $source -match 'DownloadFileAsync' -and $source -match 'Add_ContentRendered') 'Application font is cache-first and downloaded asynchronously after first render'
     Assert-Test ($source -notmatch 'Consolas|Tahoma|FontFamily="Segoe UI"') 'No monospaced or alternate explicit font overrides remain in the application UI'
     Assert-Test ($source -match '\$Window.FontFamily = \[System.Windows.Media.FontFamily\]::new\(\$script:UiFontFamilyReference\)' -and $source -match '(?s)node -is \[System.Windows.Controls.Control\].*node.FontFamily = \$Root.FontFamily') 'Main window applies the selected Dastkhat family to every WPF control'
-    Assert-Test ($source -match 'ConvertTo-BidiSafeText ''بازکردن PCDisplaySwitch''' -and $source -notmatch 'ShowBalloonTip') 'Tray labels use bidi isolation and no OS-font balloon notification is shown'
+    Assert-Test ($source -match 'ConvertTo-BidiSafeText \(Get-LocalizedText ''tray\.open''\)' -and $source -notmatch 'ShowBalloonTip') 'Tray labels use bidi isolation and no OS-font balloon notification is shown'
     Assert-Test ($source -match 'earlyDialog.FontFamily = \[System.Windows.Media.FontFamily\]::new\(\$script:UiFontFamilyReference\)' -and $source -match '\$dialog.FontFamily = \$Window.FontFamily') 'Early and regular application dialogs use the primary application font'
 
     Assert-Test ($source -match 'Set-UiTextBlockText \$messageText \$Message' -and $source -match 'Set-UiTextBlockText \$titleBlock \$Title') 'Custom dialogs format mixed Persian/English content correctly'
     Assert-Test ($source -match 'function Apply-UiBidiToLogicalTree' -and $source -match 'LogicalTreeHelper\]::GetChildren' -and $source -match 'VisualTreeHelper\]::GetChildrenCount' -and $source -match 'Apply-UiBidiToLogicalTree \$Window') 'Bidi direction and mixed-script isolation cover WPF logical and generated visual trees'
-    Assert-Test ($source -match 'PrivateFontCollection' -and $source -match 'TrayFontCollection' -and $source -match 'ConvertTo-BidiSafeText ''بازکردن PCDisplaySwitch''') 'System tray menu uses Dastkhat and isolates mixed Persian/Latin labels'
+    Assert-Test ($source -match 'PrivateFontCollection' -and $source -match 'TrayFontCollection' -and $source -match 'ConvertTo-BidiSafeText \(Get-LocalizedText ''tray\.open''\)') 'System tray menu uses Dastkhat and isolates mixed Persian/Latin labels'
     Assert-Test ($source -match 'function Set-UiDiagnosticText' -and $source -match 'Set-UiTextBoxDirection' -and $source -match '\$Control.FontFamily = \$Window.FontFamily') 'Diagnostic text keeps Dastkhat and switches only RTL/LTR direction'
     Assert-Test ($source -match 'Add_MouseLeftButtonDown\(\{ if \(\$_.ChangedButton -eq \[System.Windows.Input.MouseButton\]::Left\) \{ try \{ \$earlyDialog.DragMove\(\) \} catch \{ \} \} \}\.GetNewClosure\(\)\)') 'Early error dialog drag handler has balanced scriptblock syntax'
     $launcherScript = Join-Path $Root 'Start-PCDisplaySwitch.ps1'
@@ -193,16 +226,27 @@ try {
         Assert-Test ($testErrors.Count -eq 0) 'QA test harness PowerShell parser' (($testErrors | ForEach-Object Message) -join '; ')
     }
 
-    $xamlMatch = [regex]::Match($source, "(?s)\[xml\]\`$Xaml\s*=\s*@'\r?\n(.*?)\r?\n'@")
-    Assert-Test $xamlMatch.Success 'Embedded XAML block found'
+    $xamlMatch = [regex]::Match($source, "(?s)\`$XamlText\s*=\s*@'\r?\n(.*?)\r?\n'@")
+    Assert-Test $xamlMatch.Success 'Embedded XAML template block found'
     if ($xamlMatch.Success) {
         try {
-            [xml]$xml = $xamlMatch.Groups[1].Value
+            # Expand the template exactly like Get-MainXaml does, once per shipped locale, and validate each result.
+            function Expand-TestXaml([string]$Template, [string]$Locale) {
+                $strings = Get-Content -LiteralPath (Join-Path $root "locales\$Locale.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+                $text = $Template.Replace('{{lang}}', $Locale).Replace('{{flow}}', $(if ($Locale -eq 'fa-IR') { 'RightToLeft' } else { 'LeftToRight' }))
+                $text = [regex]::Replace($text, '\{\{(ui\.\d+)\}\}', { param($m) [Security.SecurityElement]::Escape([string]$strings.($m.Groups[1].Value)) })
+                Assert-Test ($text -notmatch '\{\{[^}]+\}\}') "XAML has no unresolved placeholders ($Locale)"
+                return [xml]$text
+            }
+            [xml]$xmlFa = Expand-TestXaml $xamlMatch.Groups[1].Value 'fa-IR'
+            Assert-Test ($xmlFa.DocumentElement.GetAttribute('FlowDirection') -eq 'RightToLeft' -and $xmlFa.DocumentElement.GetAttribute('lang', 'http://www.w3.org/XML/1998/namespace') -eq 'fa-IR') 'XAML root is RTL/fa-IR for the Persian locale'
+            [xml]$xml = Expand-TestXaml $xamlMatch.Groups[1].Value 'en-US'
+            Assert-Test ($xml.DocumentElement.GetAttribute('FlowDirection') -eq 'LeftToRight' -and $xml.DocumentElement.GetAttribute('lang', 'http://www.w3.org/XML/1998/namespace') -eq 'en-US') 'XAML root is LTR/en-US for the English locale'
             $ns = [System.Xml.XmlNamespaceManager]::new($xml.NameTable)
             $ns.AddNamespace('x', 'http://schemas.microsoft.com/winfx/2006/xaml')
             $nodes = @($xml.SelectNodes('//*[@x:Name]', $ns))
             $controlNames = @($nodes | ForEach-Object { $_.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml') })
-            $required = @('ThemeButton','ChkStrictSecondScreenOnly','BtnPcMode','BtnPs5Mode','AsusCombo','SecondaryCombo','BtnReadDdc','DpCombo','HdmiCombo','DpCustomCodeText','HdmiCustomCodeText','InputByteModeCombo','BtnSaveLayout','LogList','WorkspaceHeroImage','PcModeImage','Ps5ModeImage','BtnAutoStart','AutoStartState','VersionTextHeader','VersionTextFooter')
+            $required = @('ThemeButton','ThemeSunIcon','ThemeMoonIcon','MaxButton','MaximizeIcon','RestoreIcon','LanguageIcon','ChkStrictSecondScreenOnly','BtnPcMode','BtnPs5Mode','AsusCombo','SecondaryCombo','BtnReadDdc','DpCombo','HdmiCombo','DpCustomCodeText','HdmiCustomCodeText','InputByteModeCombo','BtnSaveLayout','LogList','WorkspaceHeroImage','PcModeImage','Ps5ModeImage','BtnAutoStart','AutoStartState','VersionTextHeader','VersionTextFooter')
             $missing = @($required | Where-Object { $controlNames -notcontains $_ })
             Assert-Test ($missing.Count -eq 0) 'Required WPF controls exist' ($missing -join ', ')
             Assert-Test ($controlNames.Count -ge 45) 'WPF control count is plausible' ('Found ' + $controlNames.Count)
@@ -246,14 +290,14 @@ try {
     Assert-Test ($source -match 'function Set-UiTextBlockText' -and $source -match 'FlowDirection\]::RightToLeft' -and $source -match 'FlowDirection\]::LeftToRight') 'UI text direction is selected from the text script'
     Assert-Test ($source -match 'TextAlignment -ne \[System\.Windows\.TextAlignment\]::Center' -and $source -match 'GetLanguage\(''fa-IR''\)' -and $source -match 'GetLanguage\(''en-US''\)') 'Script-aware alignment preserves centered controls and applies explicit language metadata'
     Assert-Test ($source -match 'VisualTreeHelper\]::GetChildrenCount' -and $source -match 'Post-render bidi normalization warning') 'Generated WPF template visuals receive a post-render RTL/LTR pass'
-    Assert-Test ($source -match '<Grid Margin="0,0,0,18" FlowDirection="RightToLeft">' -and $source -match 'INPUT DISPLAY' -and $source -match 'CONSOLE') 'Dashboard mode cards use generic PC/console labels and Persian reading order'
+    Assert-Test ($source -match '<Grid Margin="0,0,0,18" FlowDirection="\{\{flow\}\}">' -and $source -match 'INPUT DISPLAY' -and $source -match 'CONSOLE') 'Dashboard mode cards use generic PC/console labels and follow the UI language order'
     Assert-Test ($source -match 'x:Key="SuccessButton"' -and $source -match 'x:Name="BtnPs5Mode" Style="\{StaticResource SuccessButton\}"' -and $source -notmatch 'BtnPs5Mode[^\r\n]*SuccessBrush') 'Console action uses a dedicated accessible success-button palette'
     Assert-Test ($source -match 'x:Key="BusySecondaryTextBrush"' -and $source -match 'BusySubtitle[^\r\n]*DynamicResource BusySecondaryTextBrush') 'Busy overlay subtitle follows the active theme palette'
     Assert-Test ($source -match '\$script:FontStatus.Foreground = \$Window.Resources\[\x27SuccessBrush\x27\]') 'Font success status uses the active theme semantic color'
     Assert-Test ($source -match 'Apply-UiBidiToLogicalTree \$Window' -and $source -notmatch 'FontFamily="Segoe UI"') 'Static XAML text inherits the app font and receives bidi normalization'
     Assert-Test ($source -match 'earlyDialog.FontFamily = \[System.Windows.Media.FontFamily\]::new\(\$script:UiFontFamilyReference\)' -and $source -match '\$dialog.FontFamily = \$Window.FontFamily') 'Early and regular dialogs use the same primary application font'
     Assert-Test ($source -match 'Set-UiTextBlockText \$messageText \$Message' -and $source -match 'Set-UiTextBlockText \$titleBlock \$Title') 'Custom dialogs format mixed Persian/English content correctly'
-    Assert-Test ($source -match '\$script:LogList.Items.Insert\(0, \(ConvertTo-BidiSafeText \$line\)\)' -and $source -match 'FlowDirection="RightToLeft" ItemContainerStyle="\{StaticResource LogListItem\}"') 'Activity logs preserve Persian direction and isolate technical tokens'
+    Assert-Test ($source -match '\$script:LogList.Items.Insert\(0, \(ConvertTo-BidiSafeText \$line\)\)' -and $source -match 'FlowDirection="\{\{flow\}\}" ItemContainerStyle="\{StaticResource LogListItem\}"') 'Activity logs follow the UI language direction and isolate technical tokens'
     Assert-Test ($source -match 'Add_MouseLeftButtonDown\(\{ if \(\$_.ChangedButton -eq \[System.Windows.Input.MouseButton\]::Left\) \{ try \{ \$earlyDialog.DragMove\(\) \} catch \{ \} \} \}\.GetNewClosure\(\)\)') 'Early error dialog drag handler has balanced scriptblock syntax'
 
     $functionNames = @([regex]::Matches($source, '(?im)^function\s+([\w-]+)') | ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() })
@@ -399,7 +443,7 @@ try {
 
     # The modal progress overlay is intentionally limited to operations; navigation and window controls stay immediate.
     Assert-Test ($source -match 'BusyOverlay' -and $source -match 'BusySpinnerRotate' -and $source -match 'BlurEffect' -and $source -match 'BusyStepDescription') 'Centered progress overlay blurs the app and shows an animated stage description'
-    Assert-Test ($source -match 'Set-UiTextBlockText \$script:BusyStepCounter \(''مرحله \{0\} از \{1\}'' -f \$safeStep, \$total\)') 'Progress overlay formats the localized step counter without expanding test variables'
+    Assert-Test ($source -match 'Set-UiTextBlockText \$script:BusyStepCounter \(\$\(if \(\$script:Settings.UiLanguage -eq ''fa-IR''\) \{ ''مرحله \{0\} از \{1\}'' \} else \{ ''Step \{0\} of \{1\}'' \}\) -f \$safeStep, \$total\)') 'Progress overlay formats the localized step counter (Persian and English) without expanding test variables'
     Assert-Test ($source -match 'function Invoke-UiTask' -and $source -match 'Start-WorkflowProgress' -and $source -match 'Complete-WorkflowProgress' -and $source -match '& \$Action') 'Long-running UI actions use a single guarded workflow overlay'
     $showMessageStart = $source.IndexOf('function Show-Message(')
     $showMessageEnd = $source.IndexOf('function Write-AppLog(', $showMessageStart)

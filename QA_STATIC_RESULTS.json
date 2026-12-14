@@ -1,7 +1,7 @@
 ﻿{
   "project": "PCDisplaySwitch",
   "version": "1.0.4",
-  "generated_at": "2026-12-12T14:12:53Z",
+  "generated_at": "2026-12-14T11:51:41Z",
   "validation_environment": "PowerShell 7 on Linux (static/package checks), Mono C# compiler and runtime (launcher); Windows PowerShell 5.1/WPF not available.",
   "static": {
     "status": "PASS",
@@ -10,7 +10,7 @@
         "name": "powershell-package-checks",
         "tool": "pwsh",
         "status": "PASS",
-        "pass": 310,
+        "pass": 332,
         "fail": 0,
         "skip": 5
       },
@@ -32,7 +32,7 @@
       }
     ],
     "powershell_static": {
-      "pass": 310,
+      "pass": 332,
       "fail": 0,
       "skip_by_mode": [
         "Package files match BUILD_MANIFEST.json"

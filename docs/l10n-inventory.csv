@@ -1,0 +1,330 @@
+﻿file,line,remaining
+PCDisplaySwitch.Automation.ps1,250,$d=New-Object System.Windows.Window;$d.Title='تنظیمات پیشرفته و اتوماسیون';$d.Owner=$Window;$d.Width=620;$d.SizeToContent='Height';$d.WindowStartupLocation='CenterOwner';$d.ResizeMode='NoResize';$d.FlowDirection='RightToLeft';$d.FontFamily=$Window.FontFamily;$d.Background=$Window.Resources['PanelBackgroundBrush']
+PCDisplaySwitch.Automation.ps1,253,$life=New-Object System.Windows.Controls.CheckBox;Set-UiContentText $life 'تغییر ورودی هنگام Sleep و Shutdown';$life.IsChecked=[bool]$script:Settings.LifecycleSwitchEnabled
+PCDisplaySwitch.Automation.ps1,255,$api=New-Object System.Windows.Controls.CheckBox;Set-UiContentText $api 'فعال‌سازی HTTP API محلی';$api.IsChecked=[bool]$script:Settings.LocalApiEnabled
+PCDisplaySwitch.Automation.ps1,258,"$newToken=New-Object System.Windows.Controls.Button;Set-UiContentText $newToken 'تولید توکن جدید';$newToken.Add_Click({$b=[byte[]]::new(32);$r=[Security.Cryptography.RandomNumberGenerator]::Create();try{$r.GetBytes($b)}finally{$r.Dispose()};$token.Text=[Convert]::ToBase64String($b).TrimEnd('=').Replace('+','-').Replace('/','_')}.GetNewClosure())"
+PCDisplaySwitch.Automation.ps1,260,"[pscustomobject]@{Label='میانبر PC';Control=$pc},"
+PCDisplaySwitch.Automation.ps1,261,"[pscustomobject]@{Label='میانبر Console';Control=$console},"
+PCDisplaySwitch.Automation.ps1,262,"[pscustomobject]@{Label='هنگام رویداد Power';Control=$life},"
+PCDisplaySwitch.Automation.ps1,263,"[pscustomobject]@{Label='ورودی مقصد';Control=$target},"
+PCDisplaySwitch.Automation.ps1,265,"[pscustomobject]@{Label='پورت API';Control=$port},"
+PCDisplaySwitch.Automation.ps1,266,[pscustomobject]@{Label='توکن Bearer';Control=$token}
+PCDisplaySwitch.Automation.ps1,270,"$hint=New-Object System.Windows.Controls.TextBlock;Set-UiTextBlockText $hint 'API فقط روی 127.0.0.1 گوش می‌دهد. فرمان Sleep/Shutdown فقط VCP 0x60 را می‌فرستد؛ تغییر توپولوژی و تأیید تصویری انجام نمی‌شود. توکن را محرمانه نگه دار.';$hint.TextWrapping='Wrap';$hint.Margin=[System.Windows.Thickness]::new(0,10,0,10);[void]$p.Children.Add($hint)"
+PCDisplaySwitch.Automation.ps1,271,"$save=New-Object System.Windows.Controls.Button;Set-UiContentText $save 'ذخیره';$save.Padding=[System.Windows.Thickness]::new(14,8,14,8)"
+PCDisplaySwitch.Automation.ps1,272,"$cancel=New-Object System.Windows.Controls.Button;Set-UiContentText $cancel 'انصراف';$cancel.Padding=[System.Windows.Thickness]::new(14,8,14,8)"
+PCDisplaySwitch.ps1,204,Set-UiTextBlockText $script:FontStatus 'فونت جایگزین سیستم فعال است؛ دریافت Dastkhat انجام نشد.'
+PCDisplaySwitch.ps1,225,Set-UiTextBlockText $script:FontStatus 'Dastkhat v1.220 · فونت محلی اعتبارسنجی شد'
+PCDisplaySwitch.ps1,324,Set-UiTextBlockText $script:FontStatus 'Dastkhat v1.220 · دریافت در پس‌زمینه'
+PCDisplaySwitch.ps1,361,"$pattern = '(?<![A-Za-z0-9_])(?:https?://[^\s،؛,]+|""(?:[A-Za-z]:\\|\\\\)[^""]+""|(?:[A-Za-z]:\\|\\\\)[^\s،؛,]+|%[A-Za-z_][A-Za-z0-9_]*%|\{[0-9A-Fa-f-]{36}\}|\([A-Za-z0-9][A-Za-z0-9 \t._:/\\#%+@=&-]*\)|\[[A-Za-z0-9][A-Za-z0-9 \t._:/\\#%+@=&-]*\]|[/-]{1,2}[A-Za-z][A-Za-z0-9-]*|[+-]?[A-Za-z0-9][A-Za-z0-9_]*(?:(?:[ \t]+[A-Za-z0-9_]+)|(?:[ \t]*[._:/\\#%+@=&-][ \t]*[A-Za-z0-9_]+))*(?:[ \t]*%)?)(?![A-Za-z0-9_])'"
+PCDisplaySwitch.ps1,969,"title.IndexOf(""تنظیمات"", StringComparison.OrdinalIgnoreCase) >= 0 ||"
+PCDisplaySwitch.ps1,970,"title.IndexOf(""نمایشگر"", StringComparison.OrdinalIgnoreCase) >= 0;"
+PCDisplaySwitch.ps1,993,if (processId == CurrentProcessId) return false; // Keep PCDisplaySwitch itself on نمایشگر دوم Windows.
+PCDisplaySwitch.ps1,1212,// Windows Settings and ApplicationFrameHost-backed UWP frames are centered on نمایشگر دوم Windows.
+PCDisplaySwitch.ps1,1418,$earlyDialog.Title = 'PCDisplaySwitch · خطای راه‌اندازی'
+PCDisplaySwitch.ps1,1431,Set-UiTextBlockText $earlyTitle 'PCDisplaySwitch راه‌اندازی نشد'; $earlyTitle.FontSize = 18; $earlyTitle.FontWeight = 'SemiBold'; $earlyTitle.Foreground = [System.Windows.Media.Brushes]::White
+PCDisplaySwitch.ps1,1433,Set-UiTextBlockText $earlyBody ('موتور ارتباط با نمایشگرهای Windows مقداردهی نشد.' + [Environment]::NewLine + [Environment]::NewLine + $_.Exception.Message)
+PCDisplaySwitch.ps1,1436,Set-UiContentText $earlyButton 'بستن'; $earlyButton.Width = 104; $earlyButton.Height = 36; $earlyButton.HorizontalAlignment = 'Left'
+PCDisplaySwitch.ps1,1498,if ($candidate -ne $ConfigPath) { $script:ConfigLoadWarning = 'تنظیمات اصلی خراب بود؛ نسخه پشتیبان بارگذاری شد.' }
+PCDisplaySwitch.ps1,1501,$script:ConfigLoadWarning = 'فایل تنظیمات قابل خواندن نبود: ' + $_.Exception.Message
+PCDisplaySwitch.ps1,1556,try { Save-Settings } catch { $script:ConfigLoadWarning = 'تنظیمات به حالت امن و نیازمند بازبینی ورودی‌ها مهاجرت داده شد اما ذخیره خودکار آن ناموفق بود: ' + $_.Exception.Message }
+PCDisplaySwitch.ps1,1590,Set-UiContentText $earlyButton 'متوجه شدم'; $earlyButton.Width = 110; $earlyButton.Height = 38
+PCDisplaySwitch.ps1,1700,"'YesNo' { @(@{ Text='بله'; Result=[System.Windows.MessageBoxResult]::Yes; Primary=$true }, @{ Text='خیر'; Result=[System.Windows.MessageBoxResult]::No; Primary=$false }) }"
+PCDisplaySwitch.ps1,1701,"'YesNoCancel' { @(@{ Text='بله'; Result=[System.Windows.MessageBoxResult]::Yes; Primary=$true }, @{ Text='خیر'; Result=[System.Windows.MessageBoxResult]::No; Primary=$false }, @{ Text='انصراف'; Result=[System.Windows.MessageBoxResult]::Cancel; Primary=$false }) }"
+PCDisplaySwitch.ps1,1702,"'OKCancel' { @(@{ Text='تأیید'; Result=[System.Windows.MessageBoxResult]::OK; Primary=$true }, @{ Text='انصراف'; Result=[System.Windows.MessageBoxResult]::Cancel; Primary=$false }) }"
+PCDisplaySwitch.ps1,1703,default { @(@{ Text='متوجه شدم'; Result=[System.Windows.MessageBoxResult]::OK; Primary=$true }) }
+PCDisplaySwitch.ps1,1726,if ($Message -match '^Display scan complete: (\d+)') { return ('اسکن نمایشگرها کامل شد · {0} نمایشگر پیدا شد' -f $Matches[1]) }
+PCDisplaySwitch.ps1,1727,if ($Message -match '^Application started minimized') { return 'برنامه در System Tray اجرا شد' }
+PCDisplaySwitch.ps1,1728,if ($Message -match '^DDC/CI responded') { return 'ارتباط DDC/CI برقرار شد؛ مقدارهای ورودی را بررسی کنید' }
+PCDisplaySwitch.ps1,1729,if ($Message -match '^Display selections saved') { return 'انتخاب نمایشگرها ذخیره شد' }
+PCDisplaySwitch.ps1,1730,if ($Message -match '^Input values saved') { return 'مقدارهای ورودی ذخیره شد' }
+PCDisplaySwitch.ps1,1731,if ($Message -match '^Global shortcuts ready') { return 'میانبرهای سراسری آماده‌اند' }
+PCDisplaySwitch.ps1,1732,if ($Message -match '^DDC/CI helper installation completed') { return 'ابزار DDC/CI آماده شد' }
+PCDisplaySwitch.ps1,1733,if ($Message -match '^Windows display-layout helper installation completed') { return 'ابزار چیدمان نمایشگر آماده شد' }
+PCDisplaySwitch.ps1,1734,if ($Message -match '^Activity log cleared') { return 'گزارش عملیات پاک شد' }
+PCDisplaySwitch.ps1,1735,if ($Message -match '^Preparing MultiMonitorTool') { return 'در حال آماده‌سازی ابزار چیدمان نمایشگر…' }
+PCDisplaySwitch.ps1,1736,if ($Message -match '^Preparing ControlMyMonitor') { return 'در حال آماده‌سازی ابزار DDC/CI…' }
+PCDisplaySwitch.ps1,1737,if ($Message -match '^Current dual-monitor PC layout saved') { return 'چیدمان فعلی PC ذخیره شد' }
+PCDisplaySwitch.ps1,1738,if ($Message -match '^DisplayPort input was (confirmed|visually confirmed)') { return 'ورودی DisplayPort تأیید شد' }
+PCDisplaySwitch.ps1,1739,if ($Message -match '(?i)\b(failed|could not|warning|unavailable|error)\b') { return 'هشدار یا خطا ثبت شد؛ جزئیات را در «گزارش عملیات» ببینید' }
+PCDisplaySwitch.ps1,1740,return 'رویداد جدید در «گزارش عملیات» ثبت شد'
+PCDisplaySwitch.ps1,1893,if (-not (Test-OfficialDownloadUri $Uri)) { throw ('دانلود فقط از نشانی HTTPS منبع رسمی مجاز است: ' + $Uri) }
+PCDisplaySwitch.ps1,1906,throw ('دانلود از منبع رسمی ناموفق بود: ' + $_.Exception.Message)
+PCDisplaySwitch.ps1,1930,if ($script:StatusText) { Set-UiTextBlockText $script:StatusText 'در حال دریافت ابزار مدیریت نمایشگرها...' }
+PCDisplaySwitch.ps1,1931,if ($script:ToolState) { Set-UiTextBlockText $script:ToolState 'در حال دریافت MultiMonitorTool از منبع رسمی...' }
+PCDisplaySwitch.ps1,1942,throw 'فایل MultiMonitorTool با نسخه رسمی تأییدشده مطابقت ندارد. برای جلوگیری از اجرای فایل نامعتبر، نصب متوقف شد. در صورت انتشار نسخه جدید، باید PCDisplaySwitch به‌روزرسانی شود.'
+PCDisplaySwitch.ps1,1952,throw 'فایل اجرایی MultiMonitorTool در آرشیو پیدا نشد یا اعتبارسنجی SHA-256 آن ناموفق بود.'
+PCDisplaySwitch.ps1,1963,if (-not (Test-MultiMonitorToolExecutable $installed)) { throw 'اعتبارسنجی MultiMonitorTool پس از نصب ناموفق بود.' }
+PCDisplaySwitch.ps1,2072,if ($script:StatusText) { Set-UiTextBlockText $script:StatusText 'در حال دریافت موتور کنترل ورودی مانیتور...' }
+PCDisplaySwitch.ps1,2082,throw 'فایل ControlMyMonitor با هش تأییدشده مطابقت ندارد؛ نصب متوقف شد.'
+PCDisplaySwitch.ps1,2094,throw 'فایل اجرایی ControlMyMonitor در آرشیو رسمی پیدا نشد یا ساختار PE / نسخه 1.43+ معتبر نیست.'
+PCDisplaySwitch.ps1,2109,if (-not (Test-ControlMyMonitorExecutable $installed)) { throw 'اعتبارسنجی ControlMyMonitor پس از نصب ناموفق بود.' }
+PCDisplaySwitch.ps1,2122,if (-not $mmt -or -not $cmm) { throw 'ابزارهای موردنیاز PCDisplaySwitch آماده نشدند. جزئیات را در گزارش عملیات بررسی کن.' }
+PCDisplaySwitch.ps1,2129,$mmtState = if (Get-MultiMonitorToolPath) { 'MultiMonitorTool 2.25: آماده' } else { 'MultiMonitorTool 2.25: دریافت خودکار' }
+PCDisplaySwitch.ps1,2130,$cmmState = if (Get-ControlMyMonitorPath) { 'ControlMyMonitor 1.43+: آماده' } else { 'ControlMyMonitor 1.43+: دریافت خودکار' }
+PCDisplaySwitch.ps1,2306,Write-AppLog ('Cleared both physical input confirmations and invalidated the نمایشگر ورودی input map: ' + $Reason)
+PCDisplaySwitch.ps1,2342,$visibleSignal = if ($Mode -eq 'DP') { 'باید تصویر دسکتاپ رایانه روی نمایشگر ورودی دیده شود.' } else { 'باید تصویر کنسول روی نمایشگر ورودی دیده شود.' }
+PCDisplaySwitch.ps1,2344,'خواندن DDC/CI با فرمان انتخاب‌شده مطابقت ندارد. مقدار خام DXVA2: ' + $Readback.CurrentValueHex + '؛ مقدار یک‌بایتی ControlMyMonitor: ' + $(if ($null -ne $Readback.CmmValue) { '0x{0:X2}' -f [uint32]$Readback.CmmValue } else { 'در دسترس نیست' }) + '.'
+PCDisplaySwitch.ps1,2345,} else { 'مانیتور مقدار جاری ورودی را از طریق DDC/CI به‌طور قابل اتکا گزارش نکرد.' }
+PCDisplaySwitch.ps1,2346,"$question = ""فرمان $inputLabel ($expectedCode) به مانیتور ارسال شد، اما مقدار DDC/CI قابل تأیید قطعی نیست.`r`n`r`n$visibleSignal`r`n$readbackText`r`n`r`nفقط اگر تصویر مورد انتظار واقعاً روی نمایشگر انتخاب‌شده دیده می‌شود، Yes را انتخاب کن. اگر No بزنی، هر دو کالیبراسیون DP و HDMI و نقشه ورودی باطل می‌شوند؛ برای فعال‌شدن دوباره تعویض باید کدها را ذخیره و هر دو سیگنال را از نو آزمایش کنی."""
+PCDisplaySwitch.ps1,2347,$answer = Show-Message $question 'PCDisplaySwitch · تأیید ورودی مانیتور' 'YesNo' 'Warning'
+PCDisplaySwitch.ps1,2357,Clear-InputVisualConfirmations 'نمایشگر ورودی physical monitor identity changed before visual confirmation.'
+PCDisplaySwitch.ps1,2373,Write-AppLog 'Both نمایشگر ورودی physical inputs have been individually confirmed by visible PC and Console signals; the input map is now reviewed.'
+PCDisplaySwitch.ps1,2378,"Write-AppLog ($Mode + ' input was visually confirmed for نمایشگر ورودی device ID ' + $DeviceId + ' and input code ' + $expectedCode + '. This is a user-confirmed visible signal, not a DDC/CI read-back verification.')"
+PCDisplaySwitch.ps1,2405,if ([string]::IsNullOrWhiteSpace($DeviceId)) { throw ($Label + ': شناسه فیزیکی نمایشگر اصلی مشخص نیست.') }
+PCDisplaySwitch.ps1,2407,if (-not $target -or -not $target.AttachedToDesktop) { throw ($Label + ': نمایشگر هدف در دسکتاپ فعال ویندوز نیست.') }
+PCDisplaySwitch.ps1,2466,throw 'پنجره‌ها فقط وقتی ذخیره می‌شوند که نمایشگر اصلی واقعاً روی پروفایل PC باشد.'
+PCDisplaySwitch.ps1,2470,if (-not $asus -or -not $asus.AttachedToDesktop) { throw 'نمایشگر ورودی برای ثبت موقعیت پنجره‌ها در پروفایل PC فعال نیست.' }
+PCDisplaySwitch.ps1,2474,throw 'ورودی DisplayPort از نظر تصویری تأیید نشد؛ موقعیت پنجره‌ها ذخیره نشد.'
+PCDisplaySwitch.ps1,2587,Write-AppLog ('Console window watcher: moved=' + $summary.Moved + '; failed=' + $summary.Failed + '; Settings/UWP on نمایشگر دوم=' + $summary.SettingsWindowsOnTarget + '/' + $summary.SettingsWindowsFound + '.')
+PCDisplaySwitch.ps1,2610,if ([string]::IsNullOrWhiteSpace($asusId)) { throw 'شناسه فیزیکی نمایشگر اول مشخص نیست؛ ابتدا نمایشگرها را انتخاب و ذخیره کن.' }
+PCDisplaySwitch.ps1,2613,Write-AppLog 'PC primary monitor is now always the first monitor (نمایشگر ورودی); stored PC primary ID updated.'
+PCDisplaySwitch.ps1,2657,Set-WorkflowStep 1 'بررسی وضعیت دو نمایشگر' 'تأیید فعال بودن هر دو نمایشگر در Windows.'
+PCDisplaySwitch.ps1,2660,if (-not $asus -or -not $secondary) { throw 'هر دو نمایشگر باید پیش از ذخیره چیدمان PC شناسایی شوند.' }
+PCDisplaySwitch.ps1,2665,throw 'حالت Console فعال است. قبل از ذخیره چیدمان PC، ابتدا PC MODE را اجرا کن.'
+PCDisplaySwitch.ps1,2668,throw 'ابتدا مقادیر HDMI و DisplayPort را از DDC/CI بخوان، انتخاب و ذخیره کن؛ سپس چیدمان PC را ذخیره کن.'
+PCDisplaySwitch.ps1,2671,Set-WorkflowStep 2 'تأیید ورودی DisplayPort' 'بررسی VCP و در صورت نیاز تأیید تصویری ورودی PC.'
+PCDisplaySwitch.ps1,2675,throw 'ورودی فعلی نمایشگر به‌عنوان DisplayPort تأیید نشد؛ چیدمان PC ذخیره نشد.'
+PCDisplaySwitch.ps1,2683,Set-WorkflowStep 3 'ذخیره چیدمان Windows' 'ثبت توپولوژی فعلی و نمایشگر اصلی PC در فایل بازیابی.'
+PCDisplaySwitch.ps1,2696,Set-WorkflowStep 4 'ثبت نهایی چیدمان' 'فایل چیدمان و شناسه نمایشگر اصلی ذخیره شدند.'
+PCDisplaySwitch.ps1,2701,Set-WorkflowStep 1 'اسکن خروجی‌های Windows' 'دریافت فهرست نمایشگرهای قابل‌شناسایی.'
+PCDisplaySwitch.ps1,2703,Set-WorkflowStep 2 'تطبیق شناسه فیزیکی' 'تطبیق شناسه‌های فیزیکی بدون اتکا به DISPLAY1/DISPLAY2 متغیر.'
+PCDisplaySwitch.ps1,2766,Set-WorkflowStep 3 'به‌روزرسانی وضعیت رابط' 'ذخیره وضعیت تشخیص‌داده‌شده و بروزرسانی کارت‌های نمایشگر.'
+PCDisplaySwitch.ps1,2776,[void]$parts.Add($(if ($Display.AttachedToDesktop) { 'در دسکتاپ فعال' } else { 'در ویندوز غیرفعال' }))
+PCDisplaySwitch.ps1,2777,if ($Display.IsPrimary) { [void]$parts.Add('نمایشگر اصلی') }
+PCDisplaySwitch.ps1,2795,Set-UiTextBlockText $script:AsusCardName 'نمایشگر ورودی پیدا نشد'
+PCDisplaySwitch.ps1,2796,Set-UiTextBlockText $script:AsusCardConnection 'اتصال یا انتخاب مانیتور را بررسی کن'
+PCDisplaySwitch.ps1,2806,Set-UiTextBlockText $script:SecondaryCardName 'نمایشگر دوم Windows پیدا نشد'
+PCDisplaySwitch.ps1,2807,Set-UiTextBlockText $script:SecondaryCardConnection 'اتصال یا انتخاب مانیتور را بررسی کن'
+PCDisplaySwitch.ps1,2823,Set-WorkflowStep 1 'اعتبارسنجی انتخاب نمایشگرها' 'بررسی انتخاب دو نمایشگر و تمایز شناسه‌های فیزیکی.'
+PCDisplaySwitch.ps1,2826,if (-not $asus) { throw 'نمایشگر دارای ورودی قابل‌تغییر انتخاب نشده است.' }
+PCDisplaySwitch.ps1,2832,throw 'یک نمایشگر به‌عنوان هر دو نقش انتخاب شده است. دو نمایشگر فیزیکی متفاوت را انتخاب کن.'
+PCDisplaySwitch.ps1,2835,throw 'دو نقش باید به دو نمایشگر فیزیکی متفاوت اختصاص داده شوند.'
+PCDisplaySwitch.ps1,2860,Set-WorkflowStep 2 'ذخیره شناسه‌های فیزیکی' 'ذخیره Mapping مانیتورها و حفظ نام GDI قبلی برای بازیابی.'
+PCDisplaySwitch.ps1,2874,throw 'شناسه فیزیکی نمایشگرها تغییر کرده است. هر دو نمایشگر را در حالت PC فعال کن، ورودی‌ها و چیدمان را دوباره ذخیره کن.'
+PCDisplaySwitch.ps1,2893,"throw (""کد دستی {0} باید به شکل هگزادسیمال 0xNN باشد؛ نمونه: 0x0F"" -f $Mode)"
+PCDisplaySwitch.ps1,2900,"if (-not $item) { throw (""برای {0} یک گزینه انتخاب کن یا کد دستی 0xNN را وارد کن."" -f $Mode) }"
+PCDisplaySwitch.ps1,2907,Set-WorkflowStep 1 'شناسایی نمایشگر ورودی' 'تطبیق نمایشگر فیزیکی و بررسی دسترسی به DDC/CI.'
+PCDisplaySwitch.ps1,2910,Write-AppLog 'Reading نمایشگر ورودی DDC/CI capabilities and VCP 0x60...'
+PCDisplaySwitch.ps1,2911,Set-WorkflowStep 2 'خواندن اطلاعات VCP 0x60' 'خواندن قابلیت‌ها و مقدار فعلی؛ هیچ ورودی تغییر نمی‌کند.'
+PCDisplaySwitch.ps1,2919,Set-WorkflowStep 3 'به‌روزرسانی کدهای ورودی' 'تطبیق مقادیر گزارش‌شده با گزینه‌های Setup.'
+PCDisplaySwitch.ps1,2971,Set-WorkflowStep 1 'بررسی دستگاه و کد انتخابی' 'تأیید اتصال نمایشگر ورودی و اعتبار کد انتخاب‌شده.'
+PCDisplaySwitch.ps1,2977,if (-not $asus -or -not $asus.AttachedToDesktop) { throw 'نمایشگر ورودی باید برای آزمایش در Windows فعال باشد.' }
+PCDisplaySwitch.ps1,2982,Set-WorkflowStep 2 'ارسال فرمان ورودی' ('ارسال VCP 0x60 با کد ' + [string]$choice.Code + ' به نمایشگر ورودی.')
+PCDisplaySwitch.ps1,2984,Set-WorkflowStep 3 'بررسی پاسخ مانیتور' 'خواندن پاسخ native و ControlMyMonitor بدون فرض‌کردن کد ورودی.'
+PCDisplaySwitch.ps1,2986,Set-WorkflowStep 4 'تأیید فیزیکی تصویر' 'فقط تصویری را تأیید کن که واقعاً روی نمایشگر انتخاب‌شده دیده می‌شود.'
+PCDisplaySwitch.ps1,2990,Write-AppLog ('Manual input test changed نمایشگر ورودی input to ' + $Mode + '; active profile set to UNKNOWN until a full profile switch is completed; visual confirmation=' + $confirmed + '.')
+PCDisplaySwitch.ps1,2991,"if (-not $confirmed) { throw ""فرمان $Mode ارسال شد، اما تصویر مورد انتظار روی نمایشگر انتخاب‌شده تأیید نشد. هر دو ورودی نامعتبر شدند؛ کدها را دوباره ذخیره و DP/HDMI را از نو آزمایش کن. پروفایل فعال UNKNOWN باقی ماند."" }"
+PCDisplaySwitch.ps1,2993,"Show-Message ""هر دو ورودی DP و HDMI برای همین مانیتور از نظر تصویری تأیید شدند. اکنون تعویض پروفایل مجاز است. مقدار ناسازگار DDC/CI همچنان به‌عنوان داده تشخیصی نگهداری می‌شود."" | Out-Null"
+PCDisplaySwitch.ps1,2995,"Show-Message ""ورودی $Mode ($($choice.Code)) از نظر تصویری تأیید شد. حالا ورودی دیگر را جداگانه تست کن؛ تا زمانی که هر دو تصویر واقعی تأیید نشوند، تعویض پروفایل فعال نمی‌شود."" | Out-Null"
+PCDisplaySwitch.ps1,3015,Write-AppLog ($Label + ': نمایشگر ورودی is not enumerated while strict Console mode is already active; نمایشگر دوم remains primary.')
+PCDisplaySwitch.ps1,3018,throw ($Label + ': رکورد فیزیکی نمایشگر ورودی برای غیرفعال‌سازی قابل شناسایی نیست.')
+PCDisplaySwitch.ps1,3022,Write-AppLog ($Label + ': نمایشگر ورودی is already detached from the Windows desktop.')
+PCDisplaySwitch.ps1,3025,throw ($Label + ': وضعیت خروجی نمایشگر ورودی نامشخص است؛ غیرفعال‌سازی تکرار نشد.')
+PCDisplaySwitch.ps1,3043,Write-AppLog ($Label + ': requesting MultiMonitorTool /disable for نمایشگر ورودی using ' + $target)
+PCDisplaySwitch.ps1,3050,throw ($Label + ': نمایشگر ورودی جدا شد، اما نمایشگر دوم به‌عنوان نمایشگر اصلی Windows تأیید نشد.')
+PCDisplaySwitch.ps1,3052,Write-AppLog ($Label + ': Windows confirmed نمایشگر ورودی detached; نمایشگر دوم Windows remains active and primary.')
+PCDisplaySwitch.ps1,3055,Write-AppLog ($Label + ': command returned exit 0 but Windows still reports نمایشگر ورودی attached; trying the next documented identifier.')
+PCDisplaySwitch.ps1,3066,throw ($Label + ': Windows غیرفعال‌شدن نمایشگر ورودی را تأیید نکرد (' + $stateText + '). گزارش: ' + $diagnosticPath)
+PCDisplaySwitch.ps1,3143,Write-AppLog 'Pre-switch نمایشگر ورودی input is unknown: no exact VCP read-back or valid device-bound last-profile calibration exists. Rollback will not guess an input source.'
+PCDisplaySwitch.ps1,3167,$recovery = Invoke-PhysicalDisplayEnableRecovery $ToolPath ($Label + ' rollback نمایشگر ورودی reattach') $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
+PCDisplaySwitch.ps1,3168,if (-not $recovery.Success) { throw 'Windows did not confirm نمایشگر ورودی reattachment.' }
+PCDisplaySwitch.ps1,3170,} catch { $errors.Add('اتصال مجدد نمایشگر ورودی برای بازیابی: ' + $_.Exception.Message) }
+PCDisplaySwitch.ps1,3175,$errors.Add('ورودی قبلی نمایشگر ورودی مشخص نبود؛ برای جلوگیری از انتخاب حدسی، فرمان بازگردانی ورودی ارسال نشد.')
+PCDisplaySwitch.ps1,3180,throw 'نمایشگر ورودی در Windows متصل نیست؛ DDC/CI در دسترس نیست.'
+PCDisplaySwitch.ps1,3193,} catch { $errors.Add('بازگردانی ورودی قبلی نمایشگر ورودی: ' + $_.Exception.Message) }
+PCDisplaySwitch.ps1,3200,$errors.Add('نمایشگر اصلی پیش از عملیات ثبت نشده بود؛ وضعیت Primary به‌صورت حدسی تغییر داده نشد.')
+PCDisplaySwitch.ps1,3213,} catch { $errors.Add('بازگردانی نمایشگر اصلی قبلی: ' + $_.Exception.Message) }
+PCDisplaySwitch.ps1,3223,if (-not $secondary -or -not $secondary.AttachedToDesktop) { throw 'نمایشگر دوم Windows فعال نیست؛ برای بازیابی، نمایشگر ورودی جدا نمی‌شود.' }
+PCDisplaySwitch.ps1,3228,if (-not $detached) { throw 'Windows did not confirm the original detached نمایشگر ورودی state.' }
+PCDisplaySwitch.ps1,3229,} catch { $errors.Add('بازگردانی وضعیت غیرفعال‌بودن نمایشگر ورودی: ' + $_.Exception.Message) }
+PCDisplaySwitch.ps1,3241,Set-WorkflowStep 1 'بررسی تنظیمات و پروفایل' 'اعتبارسنجی انتخاب نمایشگرها، ورودی‌ها و مجوزهای ذخیره‌شده.'
+PCDisplaySwitch.ps1,3243,throw 'نمایشگر ورودی انتخاب نشده است. ابتدا آن را در تنظیمات انتخاب و ذخیره کن.'
+PCDisplaySwitch.ps1,3246,throw 'نقشه ورودی نمایشگر هنوز از نظر فیزیکی تأیید نشده است. ابتدا کدهای DP و HDMI را ذخیره کن؛ سپس هر ورودی را جداگانه آزمایش کن و فقط هنگام مشاهده تصویر واقعی رایانه یا کنسول روی همان نمایشگر، Yes را بزن. تا تأیید تصویری هر دو ورودی، تعویض پروفایل فعال نمی‌شود. اگر تصویر ندارى، از Recover-PC-Display.ps1 و منوی فیزیکی نمایشگر استفاده کن؛ کد ورودی را حدس نزن.'
+PCDisplaySwitch.ps1,3249,Set-WorkflowStep 2 'آماده‌سازی ابزارها' 'بررسی و آماده‌کردن MultiMonitorTool و ControlMyMonitor از منابع معتبر.'
+PCDisplaySwitch.ps1,3250,Set-UiTextBlockText $script:StatusText 'در حال آماده‌سازی ابزارهای موردنیاز...'
+PCDisplaySwitch.ps1,3254,Set-WorkflowStep 3 'شناسایی نمایشگرها' 'تطبیق شناسه فیزیکی دو نمایشگر با وضعیت فعلی Windows.'
+PCDisplaySwitch.ps1,3261,if (-not $secondary) { throw 'نمایشگر دوم Windows شناسایی نشد.' }
+PCDisplaySwitch.ps1,3262,if (-not $secondary.AttachedToDesktop) { throw 'نمایشگر دوم باید پیش از فعال‌سازی حالت کنسول در Windows فعال باشد.' }
+PCDisplaySwitch.ps1,3265,Show-Message 'حالت Console از قبل فعال است؛ ورودی HDMI حفظ شده و نمایشگر دوم Windows نمایشگر اصلی ویندوز است. برای جلوگیری از ارسال دوباره فرمان ورودی، عملیات تکرار نشد.' | Out-Null
+PCDisplaySwitch.ps1,3268,throw 'نمایشگر ورودی در Windows فعال نیست یا شناسایی نشده است. ابتدا حالت PC را بازیابی کن.'
+PCDisplaySwitch.ps1,3270,if ($asus.DeviceId -eq $secondary.DeviceId) { throw 'شناسه فیزیکی دو نقش یکسان است؛ انتخاب نمایشگرها را دوباره بررسی کن.' }
+PCDisplaySwitch.ps1,3273,Set-WorkflowStep 4 'ذخیره وضعیت فعلی PC' 'ثبت ورودی قبلی، نمایشگر اصلی و موقعیت پنجره‌ها برای بازیابی.'
+PCDisplaySwitch.ps1,3282,if (-not $info.Available) { throw ('DDC/CI نمایشگر ورودی در دسترس نیست: ' + $info.Error) }
+PCDisplaySwitch.ps1,3292,Set-WorkflowStep 5 'تعویض ورودی نمایشگر ورودی' 'ارسال فرمان HDMI به نمایشگر ورودی از طریق DDC/CI؛ هیچ تنظیم رنگ درایور گرافیک مستقیماً تغییر نمی‌کند.'
+PCDisplaySwitch.ps1,3293,Write-AppLog ('Console MODE: requesting نمایشگر ورودی HDMI input 0x{0:X2}.' -f $hdmiValue)
+PCDisplaySwitch.ps1,3296,Set-WorkflowStep 6 'تأیید ورودی HDMI' 'بررسی پاسخ نمایشگر و استفاده از کالیبراسیون تصویری فقط برای همین دستگاه و همین کد.'
+PCDisplaySwitch.ps1,3299,throw ('ورودی HDMI از نظر تصویری تأیید نشد. مقدار خام گزارش‌شده: ' + [string]$inputCheck.CurrentValueHex + '؛ فرمان برای جلوگیری از انتخاب ورودی اشتباه rollback می‌شود.')
+PCDisplaySwitch.ps1,3301,if ($inputCheck.Verified) { Write-AppLog 'نمایشگر ورودی HDMI input was confirmed by exact DXVA2/CMM read-back.' }
+PCDisplaySwitch.ps1,3302,else { Write-AppLog 'نمایشگر ورودی HDMI input was visually confirmed by the user; non-standard DDC/CI read-back is diagnostic only.' }
+PCDisplaySwitch.ps1,3309,"Write-AppLog 'Console input commit point reached: post-input Windows failures may recover topology, but must not switch نمایشگر ورودی back to the previous input.'"
+PCDisplaySwitch.ps1,3313,Set-WorkflowStep 7 'تشخیص وضعیت واقعی خروجی نمایشگر ورودی' 'بررسی می‌کنیم آیا تغییر ورودی HDMI خروجی نمایشگر را از دسکتاپ Windows جدا کرده است.'
+PCDisplaySwitch.ps1,3325,throw 'نمایشگر دوم پس از تغییر ورودی HDMI خروجی فعال Windows نیست؛ ادامه حالت کنسول امن نیست.'
+PCDisplaySwitch.ps1,3331,"Write-AppLog ('نمایشگر ورودی physical monitor record disappeared from the current Windows enumeration after HDMI selection. This is not treated as verified detach; HDMI is retained, no rollback input is sent, and topology is marked unknown. Diagnostic=' + $diagnosticPath)"
+PCDisplaySwitch.ps1,3333,Write-AppLog 'نمایشگر ورودی became detached from the Windows desktop after HDMI selection. This natural EDID/topology transition is accepted; HDMI will not be rolled back.'
+PCDisplaySwitch.ps1,3336,Set-WorkflowStep 8 'تنظیم نمایشگر اصلی' 'قرار دادن نمایشگر دوم Windows به‌عنوان نمایشگر اصلی دسکتاپ ویندوز.'
+PCDisplaySwitch.ps1,3340,catch { Write-AppLog ('Window relocation was non-fatal after نمایشگر دوم became primary: ' + $_.Exception.Message) }
+PCDisplaySwitch.ps1,3348,"Write-AppLog 'نمایشگر ورودی is not currently enumerated by Windows after HDMI selection. نمایشگر دوم is primary; HDMI is retained, but PCDisplaySwitch does not claim Second Screen Only was verified.'"
+PCDisplaySwitch.ps1,3356,Write-AppLog 'Strict second-screen-only verified through natural HDMI/EDID detach; نمایشگر ورودی is absent from the active desktop and نمایشگر دوم is primary.'
+PCDisplaySwitch.ps1,3360,Write-AppLog 'Safe mode observed a natural HDMI/EDID detach. Windows already has only نمایشگر دوم active; no explicit /disable was sent.'
+PCDisplaySwitch.ps1,3363,Set-WorkflowStep 9 'تلاش برای فقط نمایشگر ۲' 'نمایشگر ورودی هنوز به دسکتاپ متصل است؛ تلاش کنترل‌شده برای جداکردن آن از Windows.'
+PCDisplaySwitch.ps1,3369,Write-AppLog ('Strict detach was rejected after HDMI had been visually confirmed. Keeping HDMI and نمایشگر دوم primary; no input rollback will be issued. ' + $_.Exception.Message)
+PCDisplaySwitch.ps1,3374,Write-AppLog 'Strict second-screen-only topology verified: نمایشگر ورودی detached and نمایشگر دوم primary.'
+PCDisplaySwitch.ps1,3380,Write-AppLog 'Strict detach could not be verified. Console HDMI remains active and نمایشگر دوم remains primary; نمایشگر ورودی stays attached (Safe fallback).'
+PCDisplaySwitch.ps1,3389,throw 'نمایشگر دوم به‌عنوان نمایشگر اصلی Windows تأیید نشد؛ ادامه حالت کنسول امن نیست.'
+PCDisplaySwitch.ps1,3392,Set-WorkflowStep 9 'انتقال پنجره‌ها' 'انتقال PCDisplaySwitch و پنجره‌های قابل‌شناسایی به نمایشگر دوم Windows.'
+PCDisplaySwitch.ps1,3395,Set-WorkflowStep 10 'تأیید و ذخیره نهایی' 'بررسی وضعیت نهایی نمایشگرها و ذخیره پروفایل Console.'
+PCDisplaySwitch.ps1,3398,try { Move-WindowToSecondary } catch { Write-AppLog ('Could not move PCDisplaySwitch window to نمایشگر دوم after Console commit: ' + $_.Exception.Message) }
+PCDisplaySwitch.ps1,3400,Write-AppLog ('Console MODE applied. نمایشگر ورودی is detached from the Windows desktop; نمایشگر دوم Windows is the only selected active display. Saved PC primary ID=' + $pcPrimaryId)
+PCDisplaySwitch.ps1,3401,Write-AppLog 'Console mode committed: strict second-screen-only was verified; only نمایشگر دوم Windows remains in the Windows desktop topology.'
+PCDisplaySwitch.ps1,3403,Write-AppLog ('Console MODE applied. The HDMI/EDID switch naturally detached نمایشگر ورودی; نمایشگر دوم Windows is the only active Windows display. Saved PC primary ID=' + $pcPrimaryId)
+PCDisplaySwitch.ps1,3405,"Write-AppLog ('Console HDMI remains active and نمایشگر دوم is primary, but نمایشگر ورودی disappeared from Windows enumeration. The actual attachment state is UNKNOWN; no automatic HDMI rollback was sent. Saved PC primary ID=' + $pcPrimaryId)"
+PCDisplaySwitch.ps1,3407,Write-AppLog ('Console MODE applied with Safe fallback. HDMI remains selected; نمایشگر ورودی is still attached because Windows did not confirm detach. نمایشگر دوم Windows is primary. Saved PC primary ID=' + $pcPrimaryId)
+PCDisplaySwitch.ps1,3409,Write-AppLog ('Console MODE safe path applied. نمایشگر ورودی remains attached; نمایشگر دوم Windows is primary. Saved PC primary ID=' + $pcPrimaryId)
+PCDisplaySwitch.ps1,3410,Write-AppLog 'Console mode committed: Safe Mode keeps نمایشگر ورودی attached and sets نمایشگر دوم Windows as Windows primary.'
+PCDisplaySwitch.ps1,3421,if (-not $essentialRecovery -or -not $essentialRecovery.AttachedToDesktop) { throw 'نمایشگر دوم به دسکتاپ Windows متصل نیست.' }
+PCDisplaySwitch.ps1,3425,if (-not (Wait-PrimaryDisplay $script:Settings.SecondaryDeviceId 5000)) { throw 'نمایشگر دوم به‌عنوان نمایشگر اصلی Windows تأیید نشد.' }
+PCDisplaySwitch.ps1,3427,} catch { $recoveryErrors.Add('بازیابی نمایشگر اصلی نمایشگر دوم: ' + $_.Exception.Message) }
+PCDisplaySwitch.ps1,3440,$recoveryErrors.Add('Windows هنوز نمایشگر دوم Windows را به‌عنوان نمایشگر اصلی تأیید نکرده است.')
+PCDisplaySwitch.ps1,3443,try { Save-Settings } catch { $recoveryErrors.Add('ذخیره وضعیت HDMI تأییدشده: ' + $_.Exception.Message); $script:Settings.LastMode = 'UNKNOWN' }
+PCDisplaySwitch.ps1,3446,'ورودی HDMI از نظر تصویری تأیید شده و عمداً روی Console باقی ماند؛ Rollback دیگر DP را انتخاب نکرد. وضعیت نمایشگر اصلی بررسی شد.'
+PCDisplaySwitch.ps1,3448,'ورودی HDMI از نظر تصویری تأیید شده و عمداً تغییر داده نشد. بازیابی بخش ویندوز کامل نشد:' + [Environment]::NewLine + ($recoveryErrors -join [Environment]::NewLine) + [Environment]::NewLine + 'برای جلوگیری از قطع دوباره سیگنال Console، فرمان تغییر ورودی ارسال نشد.'
+PCDisplaySwitch.ps1,3461,$rollback.Add('ویندوز پس از فرمان تغییر ورودی، یکی از خروجی‌ها را جداشده گزارش کرد؛ بازیابی چیدمان قدیمی لازم است و ممکن است تنظیمات نمایشگر دوباره مذاکره شوند.')
+PCDisplaySwitch.ps1,3465,$recover = Invoke-PhysicalDisplayEnableRecovery $tool 'Legacy نمایشگر ورودی recovery' $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
+PCDisplaySwitch.ps1,3466,if (-not $recover.Success) { throw 'نمایشگر ورودی هنوز به دسکتاپ Windows متصل نشده است.' }
+PCDisplaySwitch.ps1,3469,} catch { $rollback.Add('بازیابی اضطراری چیدمان: ' + $_.Exception.Message) }
+PCDisplaySwitch.ps1,3476,try { Save-Settings } catch { $rollback.Add('ذخیره وضعیت: ' + $_.Exception.Message); $script:Settings.LastMode = 'UNKNOWN' }
+PCDisplaySwitch.ps1,3478,$recoveryText = if ($rollback.Count -eq 0) { 'مسیر بازیابی اجرا شد؛ وضعیت تصویر را بررسی کن.' } else { 'بازیابی کامل نشد:' + [Environment]::NewLine + ($rollback -join [Environment]::NewLine) + [Environment]::NewLine + 'در صورت نیاز، ورودی نمایشگر ورودی را با دکمه فیزیکی روی DisplayPort قرار بده.' }
+PCDisplaySwitch.ps1,3487,Set-WorkflowStep 4 'بررسی وضعیت PC' 'بررسی وضعیت هر دو خروجی و بازیابی نمایشگر ورودی در صورت جدا بودن.'
+PCDisplaySwitch.ps1,3496,throw 'هر دو نمایشگر در ویندوز فعال نیستند و فایل چیدمان PC برای بازیابی وجود ندارد. ابتدا در حالت PC چیدمان را ذخیره کن.'
+PCDisplaySwitch.ps1,3501,Write-AppLog 'PC MODE: نمایشگر ورودی is detached. Applying the saved PC layout to restore its original display position and mode.'
+PCDisplaySwitch.ps1,3508,$asusRecovery = Invoke-PhysicalDisplayEnableRecovery $tool 'نمایشگر ورودی PC restore' $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
+PCDisplaySwitch.ps1,3511,$secondaryRecovery = Invoke-PhysicalDisplayEnableRecovery $tool 'نمایشگر دوم PC restore' $script:Settings.SecondaryFriendlyName $script:Settings.SecondaryDeviceId $script:Settings.SecondaryGdiName
+PCDisplaySwitch.ps1,3519,throw ('بازیابی نمایشگرهای PC ناموفق بود. نمایشگر ورودی enable=' + $asusRecovery.EnableExit + '; نمایشگر ورودی position=' + $asusRecovery.PositionExit + '; نمایشگر دوم enable=' + $secondaryRecovery.EnableExit + '; نمایشگر دوم position=' + $secondaryRecovery.PositionExit + '; snapshot=' + $diagnosticPath)
+PCDisplaySwitch.ps1,3523,Write-AppLog 'PC MODE: both displays are already attached. Skipping /LoadConfig to preserve درایور گرافیک output/color state.'
+PCDisplaySwitch.ps1,3526,Set-WorkflowStep 5 'آماده‌سازی نمایشگر ورودی' 'تأیید اتصال دوباره هر دو نمایشگر در توپولوژی Windows.'
+PCDisplaySwitch.ps1,3530,throw 'هر دو نمایشگر پس از بازیابی باید در ویندوز فعال باشند؛ فرمان تغییر ورودی ارسال نشد.'
+PCDisplaySwitch.ps1,3539,Set-UiTextBlockText $script:StatusText 'در حال تغییر ورودی نمایشگر به DisplayPort...'
+PCDisplaySwitch.ps1,3541,Set-WorkflowStep 6 'تعویض ورودی به DisplayPort' 'ارسال فرمان ورودی PC و بررسی پاسخ مانیتور.'
+PCDisplaySwitch.ps1,3546,throw ('ورودی DisplayPort از نظر تصویری تأیید نشد. مقدار خام گزارش‌شده: ' + [string]$dpCheck.CurrentValueHex + '؛ تنظیمات ویندوز و درایور گرافیک در مسیر عادی تغییر داده نمی‌شوند.')
+PCDisplaySwitch.ps1,3554,"Write-AppLog 'PC input commit point reached: post-input Windows failures may recover display state, but must not switch نمایشگر ورودی back to the previous input.'"
+PCDisplaySwitch.ps1,3556,Set-WorkflowStep 7 'بازیابی نمایشگر اصلی' 'بازگرداندن نمایشگر اصلی ذخیره‌شده PC بدون بازپخش غیرضروری توپولوژی.'
+PCDisplaySwitch.ps1,3560,throw 'نمایشگر اصلی ذخیره‌شده PC در ویندوز فعال نیست. چیدمان ذخیره‌شده حفظ شده و بازیابی بیشتر انجام نشد.'
+PCDisplaySwitch.ps1,3565,Set-WorkflowStep 8 'بازیابی پنجره‌ها' 'بازگرداندن موقعیت قبلی پنجره‌ها روی نمایشگرهای PC.'
+PCDisplaySwitch.ps1,3571,Set-WorkflowStep 9 'راستی‌آزمایی خروجی‌ها' 'تأیید فعال بودن دوباره هر دو نمایشگر در Windows.'
+PCDisplaySwitch.ps1,3573,if (-not $finalPair) { throw 'پس از تغییر ورودی، هر دو خروجی در ویندوز فعال باقی نماندند. بررسی ارتباط DP/EDID لازم است.' }
+PCDisplaySwitch.ps1,3575,Set-WorkflowStep 10 'ذخیره وضعیت نهایی PC' 'ثبت پروفایل PC پس از تأیید ورودی و نمایشگرها.'
+PCDisplaySwitch.ps1,3582,if ($usedLegacyRecovery) { Write-AppLog 'PC MODE restored the detached نمایشگر ورودی output using the saved PC layout; DisplayPort/primary/window layout verified.' } else { Write-AppLog 'PC MODE completed without display topology replay; DisplayPort input and saved primary display restored.' }
+PCDisplaySwitch.ps1,3583,"Write-AppLog 'PC mode committed: نمایشگر ورودی and نمایشگر دوم attached, DisplayPort input calibrated, primary display and window positions restored.'"
+PCDisplaySwitch.ps1,3593,if (-not $pcPrimaryNow -or -not $pcPrimaryNow.AttachedToDesktop) { throw 'ذخیره‌نمایشگر اصلی PC در ویندوز فعال نیست.' }
+PCDisplaySwitch.ps1,3595,if (-not (Wait-PrimaryDisplay $pcPrimaryId 5000)) { throw 'نمایشگر اصلی PC تأیید نشد.' }
+PCDisplaySwitch.ps1,3597,} catch { $recoveryErrors.Add('بازیابی وضعیت دسکتاپ PC: ' + $_.Exception.Message) }
+PCDisplaySwitch.ps1,3607,if (-not $pcPairAfterCommit) { $recoveryErrors.Add('هر دو خروجی PC هنوز هم‌زمان در ویندوز فعال نیستند.') }
+PCDisplaySwitch.ps1,3609,try { Save-Settings } catch { $recoveryErrors.Add('ذخیره وضعیت DP تأییدشده: ' + $_.Exception.Message); $script:Settings.LastMode = 'UNKNOWN' }
+PCDisplaySwitch.ps1,3612,'ورودی DisplayPort از نظر تصویری تأیید شده و عمداً روی PC باقی ماند؛ Rollback دیگر HDMI را انتخاب نکرد.'
+PCDisplaySwitch.ps1,3614,'ورودی DisplayPort از نظر تصویری تأیید شده و عمداً تغییر داده نشد. بازیابی بخش ویندوز کامل نشد:' + [Environment]::NewLine + ($recoveryErrors -join [Environment]::NewLine) + [Environment]::NewLine + 'برای جلوگیری از قطع سیگنال PC، فرمان تغییر ورودی به HDMI ارسال نشد.'
+PCDisplaySwitch.ps1,3632,$asusRecovery = Invoke-PhysicalDisplayEnableRecovery $tool 'PC rollback نمایشگر ورودی recovery' $script:Settings.AsusFriendlyName $script:Settings.AsusDeviceId $script:Settings.AsusGdiName
+PCDisplaySwitch.ps1,3633,if (-not $asusRecovery.Success) { throw 'نمایشگر ورودی could not be reattached.' }
+PCDisplaySwitch.ps1,3636,$secondaryRecovery = Invoke-PhysicalDisplayEnableRecovery $tool 'PC rollback نمایشگر دوم recovery' $script:Settings.SecondaryFriendlyName $script:Settings.SecondaryDeviceId $script:Settings.SecondaryGdiName
+PCDisplaySwitch.ps1,3637,if (-not $secondaryRecovery.Success) { throw 'نمایشگر دوم Windows could not be reattached.' }
+PCDisplaySwitch.ps1,3641,} catch { $rollback.Add('بازیابی اضطراری چیدمان: ' + $_.Exception.Message) }
+PCDisplaySwitch.ps1,3650,try { Save-Settings } catch { $rollback.Add('ذخیره وضعیت: ' + $_.Exception.Message); $script:Settings.LastMode = 'UNKNOWN' }
+PCDisplaySwitch.ps1,3652,$recoveryText = if ($rollback.Count -eq 0 -and $pairRestored) { 'وضعیت قبلی بازیابی شد؛ وضعیت تصویر را بررسی کن.' } else { 'بازیابی کامل تأیید نشد:' + [Environment]::NewLine + ($rollback -join [Environment]::NewLine) + [Environment]::NewLine + 'برای جلوگیری از تغییر بیشتر، وضعیت پروفایل UNKNOWN ثبت شد.' }
+PCDisplaySwitch.ps1,3670,$title = if ($Mode -eq 'PS5') { 'در حال فعال‌سازی Console MODE' } else { 'در حال بازیابی PC MODE' }
+PCDisplaySwitch.ps1,3676,"if ($script:LastPs5Topology -in @('STRICT','NATURAL_DETACH')) { 'حالت Console فعال شد. ورودی نمایشگر ورودی روی HDMI است و Windows تأیید کرد که فقط نمایشگر دوم Windows در دسکتاپ فعال مانده است.' }"
+PCDisplaySwitch.ps1,3677,elseif ($script:LastPs5Topology -eq 'SAFE_FALLBACK') { 'Console روی نمایشگر ورودی فعال شد و نمایشگر دوم Windows نمایشگر اصلی ویندوز است؛ اما Windows غیرفعال‌کردن خروجی نمایشگر ورودی را نپذیرفت. برای جلوگیری از برگشت HDMI به DP، ورودی Console حفظ شد و حالت امن ادامه پیدا کرد.' }
+PCDisplaySwitch.ps1,3678,elseif ($script:LastPs5Topology -eq 'TOPOLOGY_UNKNOWN') { 'تصویر Console روی نمایشگر ورودی تأیید شد و نمایشگر دوم Windows نمایشگر اصلی ویندوز است؛ اما وضعیت اتصال نمایشگر ورودی در Windows قطعی نیست. ورودی HDMI حفظ شد و وضعیت Only Screen تأییدنشده باقی ماند.' }
+PCDisplaySwitch.ps1,3679,else { 'حالت Console فعال شد. ورودی نمایشگر ورودی روی HDMI است و نمایشگر دوم Windows نمایشگر اصلی ویندوز است؛ نمایشگر ورودی برای حفظ پایداری درایور گرافیک متصل مانده است.' }
+PCDisplaySwitch.ps1,3680,} else { 'حالت PC فعال شد. هر دو نمایشگر در ویندوز فعال هستند، ورودی نمایشگر ورودی روی DisplayPort و نمایشگر اصلی و موقعیت پنجره‌ها بازیابی شدند.' }
+PCDisplaySwitch.ps1,3681,Show-Message $message 'PCDisplaySwitch · عملیات کامل شد' 'OK' 'Information' | Out-Null
+PCDisplaySwitch.ps1,3691,if ($script:StatusText) { Set-UiTextBlockText $script:StatusText 'آماده برای تعویض پروفایل' }
+PCDisplaySwitch.ps1,3701,"Set-UiTextBlockText $script:BusyStepCounter ('مرحله {0} از {1}' -f $safeStep, $total)"
+PCDisplaySwitch.ps1,3707,$progressHint = if ($safeStep -eq $total) { 'در حال نهایی‌سازی' } else { 'در حال انجام · لطفاً صبر کن' }
+PCDisplaySwitch.ps1,3734,Set-WorkflowStep 1 'شروع عملیات' 'در حال آماده‌سازی و بررسی پیش‌نیازها.'
+PCDisplaySwitch.ps1,3744,Set-UiTextBlockText $script:BusyProgressHint 'انجام شد'
+PCDisplaySwitch.ps1,3758,$description = if ($StepTitles.Count -gt 1) { 'در حال اجرای مراحل: ' + ($StepTitles -join ' ← ') } else { 'در حال اجرای عملیات و بررسی نتیجه.' }
+PCDisplaySwitch.ps1,3763,Set-WorkflowStep $total $lastStepTitle 'عملیات انجام شد؛ نتیجه نهایی ثبت می‌شود.'
+PCDisplaySwitch.ps1,3769,Show-Message $_.Exception.Message 'PCDisplaySwitch · عملیات ناموفق بود' 'OK' 'Error' | Out-Null
+PCDisplaySwitch.ps1,3775,"'شناسایی دو نمایشگر انتخاب‌شده',"
+PCDisplaySwitch.ps1,3776,"'تطبیق شناسه‌های فیزیکی نمایشگرها',"
+PCDisplaySwitch.ps1,3777,"'بررسی اتصال هر دو خروجی در ویندوز',"
+PCDisplaySwitch.ps1,3778,"'آماده‌سازی ابزار مدیریت نمایشگر و DDC/CI',"
+PCDisplaySwitch.ps1,3779,"'خواندن قابلیت‌های ورودی نمایشگر',"
+PCDisplaySwitch.ps1,3780,"'انتخاب کدهای کاندید DP و HDMI',"
+PCDisplaySwitch.ps1,3781,"'تأیید تصویر فعلی PC و ذخیره چیدمان بازیابی',"
+PCDisplaySwitch.ps1,3782,'ثبت نتیجه و نمایش تأیید فیزیکی باقی‌مانده'
+PCDisplaySwitch.ps1,3784,Start-WorkflowProgress 'پیکربندی خودکار PCDisplaySwitch' $steps.Count
+PCDisplaySwitch.ps1,3786,Set-WorkflowStep 1 $steps[0] 'در حال اسکن دستگاه‌های متصل به Windows.'
+PCDisplaySwitch.ps1,3790,if (-not $asus) { throw 'نمایشگر دارای ورودی قابل‌تغییر انتخاب نشده است. آن را در فهرست نمایشگرها انتخاب کن.' }
+PCDisplaySwitch.ps1,3791,if (-not $secondary) { throw 'نمایشگر دوم Windows انتخاب نشده است. آن را در فهرست نمایشگرها انتخاب کن.' }
+PCDisplaySwitch.ps1,3792,Set-WorkflowStep 2 $steps[1] 'در حال بررسی شناسه‌های فیزیکی و جلوگیری از انتخاب یک نمایشگر برای هر دو نقش.'
+PCDisplaySwitch.ps1,3793,"if (-not $asus.DeviceId -or -not $secondary.DeviceId -or $asus.DeviceId.Equals($secondary.DeviceId,[StringComparison]::OrdinalIgnoreCase)) { throw 'شناسه فیزیکی دو مانیتور معتبر یا متمایز نیست.' }"
+PCDisplaySwitch.ps1,3794,Set-WorkflowStep 3 $steps[2] 'هر دو نمایشگر باید در حالت عادی PC به دسکتاپ ویندوز متصل باشند.'
+PCDisplaySwitch.ps1,3795,if (-not $asus.AttachedToDesktop -or -not $secondary.AttachedToDesktop) { throw 'برای پیکربندی خودکار، ابتدا هر دو نمایشگر را در Windows فعال کن و PC MODE را بازیابی کن.' }
+PCDisplaySwitch.ps1,3797,Set-WorkflowStep 4 $steps[3] 'در حال دریافت و اعتبارسنجی وابستگی‌های رسمی در صورت نیاز.'
+PCDisplaySwitch.ps1,3799,Set-WorkflowStep 5 $steps[4] 'در حال خواندن VCP 0x60. این مرحله ورودی نمایشگر را تغییر نمی‌دهد.'
+PCDisplaySwitch.ps1,3803,if (-not $info.Available) { throw ('DDC/CI از نمایشگر ورودی قابل خواندن نیست: ' + [string]$info.Error + '. گزینه DDC/CI را در OSD روشن کن.') }
+PCDisplaySwitch.ps1,3805,Set-WorkflowStep 6 $steps[5] 'کدهای قابل‌دفاع از قابلیت‌های گزارش‌شده استخراج می‌شوند؛ هیچ مقدار ناشناخته‌ای خودکار انتخاب نمی‌شود.'
+PCDisplaySwitch.ps1,3849,Set-WorkflowStep 7 $steps[6] 'ورودی کاندید DP خوانده می‌شود و فقط پس از تأیید اینکه دسکتاپ PC واقعاً روی نمایشگر ورودی دیده می‌شود، فایل بازیابی ذخیره خواهد شد.'
+PCDisplaySwitch.ps1,3862,Set-WorkflowStep 7 $steps[6] 'کد DP هنوز قابل اتکا نیست؛ ذخیره خودکار چیدمان به زمان تأیید ورودی PC موکول شد.'
+PCDisplaySwitch.ps1,3864,Set-WorkflowStep 8 $steps[7] 'تنظیمات ذخیره شد؛ فقط تأیید فیزیکی ورودی HDMI و تصویر کنسول باقی مانده است.'
+PCDisplaySwitch.ps1,3870,"$message = ""پیکربندی خودکار دستگاه‌ها انجام شد.`r`n`r`nشناسه‌های فیزیکی دو نمایشگر و ابزارهای لازم بررسی شدند. کدهای ورودی فقط در صورت گزارش مانیتور یا وجود کالیبراسیون معتبر قبلی انتخاب شدند."""
+PCDisplaySwitch.ps1,3871,"if ($missingCodes.Count -gt 0) { $message += ""`r`n`r`nکد این ورودی‌ها خودکار مشخص نشد: "" + ($missingCodes -join '، ') + '. در صورت نیاز کد صحیح را دستی وارد کن؛ مقدار حدسی ذخیره نشده است.' }"
+PCDisplaySwitch.ps1,3873,"$message += ""`r`n`r`nچیدمان PC و موقعیت پنجره‌ها پس از تأیید تصویر واقعی DisplayPort به‌صورت خودکار ذخیره شدند."""
+PCDisplaySwitch.ps1,3875,"$message += ""`r`n`r`nچیدمان PC هنوز ذخیره نشده است؛ پس از انتخاب فیزیکی DisplayPort و مشاهده تصویر PC، دکمه ذخیره چیدمان را اجرا کن."""
+PCDisplaySwitch.ps1,3877,"$message += ""`r`n`r`nبرای فعال‌شدن تعویض پروفایل، تست HDMI را هم اجرا کن و فقط وقتی تصویر کنسول را واقعاً روی نمایشگر ورودی می‌بینی گزینه Yes را بزن."""
+PCDisplaySwitch.ps1,3878,Show-Message $message 'PCDisplaySwitch · پیکربندی اولیه' 'OK' 'Information' | Out-Null
+PCDisplaySwitch.ps1,4005,$pageTitle = switch ($Page) { 'setup' { 'تنظیم نمایشگرها' } 'activity' { 'گزارش عملیات' } 'about' { 'درباره PCDisplaySwitch' } default { 'مدیریت نمایشگرها' } }
+PCDisplaySwitch.ps1,4109,$autoStartMessage = if ($enabled) { 'با ورود کاربر به Windows، برنامه در System Tray اجرا می‌شود.' } else { 'غیرفعال · اجرای خودکار تنظیم نشده است.' }
+PCDisplaySwitch.ps1,4111,$autoStartButtonText = if ($enabled) { 'غیرفعال‌سازی' } else { 'فعال‌سازی' }
+PCDisplaySwitch.ps1,4115,Set-UiTextBlockText $script:AutoStartState 'وضعیت اجرای خودکار قابل بررسی نیست.'
+PCDisplaySwitch.ps1,4116,Set-UiContentText $script:BtnAutoStart 'نامشخص'
+PCDisplaySwitch.ps1,4551,Set-UiTextBlockText $script:VersionTextFooter ('نسخه ' + $AppDisplayVersion)
+PCDisplaySwitch.ps1,4558,"[pscustomobject]@{ Label = (ConvertTo-BidiSafeText 'حالت کامل (UseOnlyOneByte=0)'); Value = $false },"
+PCDisplaySwitch.ps1,4559,[pscustomobject]@{ Label = (ConvertTo-BidiSafeText 'حالت تک‌بایتی (UseOnlyOneByte=1)'); Value = $true }
+PCDisplaySwitch.ps1,4577,Set-UiTextBlockText $script:FontStatus 'Dastkhat v1.220 · فونت محلی'
+PCDisplaySwitch.ps1,4580,Set-UiTextBlockText $script:FontStatus 'Dastkhat v1.220 · دریافت پس از نمایش برنامه'
+PCDisplaySwitch.ps1,4583,Set-UiTextBlockText $script:FontStatus 'فونت جایگزین سیستم فعال است · دریافت Dastkhat در دسترس نیست'
+PCDisplaySwitch.ps1,4600,Show-Message (Get-LocalizedText 'msg.00') 'PCDisplaySwitch · برنامه در حال اجراست' 'OK' 'Information' | Out-Null
+PCDisplaySwitch.ps1,4642,Set-UiTextBlockText $script:FontStatus 'فونت Dastkhat در دسترس نیست · فونت جایگزین سیستم فعال است'
+PCDisplaySwitch.ps1,4725,$script:BtnAboutWebsite.Add_Click({ try { Start-Process -FilePath 'https://matinshahabadi.ir/' } catch { Show-Message ('بازکردن وب‌سایت ناموفق بود: ' + $_.Exception.Message) 'PCDisplaySwitch' 'OK' 'Error' | Out-Null } })
+PCDisplaySwitch.ps1,4726,$script:BtnAboutGithub.Add_Click({ try { Start-Process -FilePath 'https://github.com/power0matin' } catch { Show-Message ('بازکردن نمایه GitHub ناموفق بود: ' + $_.Exception.Message) 'PCDisplaySwitch' 'OK' 'Error' | Out-Null } })
+PCDisplaySwitch.ps1,4727,"$script:BtnRefresh.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.01') @('خواندن آداپتورهای Windows','تطبیق شناسه فیزیکی','به‌روزرسانی وضعیت رابط') { Refresh-MonitorUi } })"
+PCDisplaySwitch.ps1,4728,"$script:BtnScan.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.02') @('اسکن خروجی‌های متصل','شناسایی دو نمایشگر','ثبت نتیجه اسکن') { Refresh-MonitorUi } })"
+PCDisplaySwitch.ps1,4729,$script:BtnAutoConfigure.Add_Click({ try { Invoke-AutoConfigure } catch { Write-AppLog ('Automatic configuration failed: ' + $_.Exception.Message); Show-Message $_.Exception.Message 'PCDisplaySwitch · پیکربندی ناموفق بود' 'OK' 'Error' | Out-Null } })
+PCDisplaySwitch.ps1,4730,"$script:BtnSaveDevices.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.03') @('اعتبارسنجی شناسه‌ها','ذخیره تنظیمات','به‌روزرسانی وضعیت') { Set-WorkflowStep 1 'اعتبارسنجی شناسه‌ها' 'شناسه فیزیکی هر دو نمایشگر بررسی می‌شود.'; Save-DeviceSelections; Set-WorkflowStep 2 'ذخیره تنظیمات' 'انتخاب نمایشگرها در تنظیمات محلی ذخیره می‌شود.'; Save-Settings; Set-WorkflowStep 3 'به‌روزرسانی وضعیت' 'کارت‌های نمایشگر و وضعیت Setup بازخوانی می‌شوند.'; Refresh-MonitorUi; Write-AppLog 'Display selections saved.' } })"
+PCDisplaySwitch.ps1,4731,"$script:BtnReadDdc.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.04') @('شناسایی نمایشگر ورودی','خواندن قابلیت VCP 0x60','نمایش مقادیر تشخیصی') { Read-SelectedDdc } })"
+PCDisplaySwitch.ps1,4732,"$script:BtnInstallCmm.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.05') @('بررسی فایل اجرایی','دریافت از منبع رسمی در صورت نیاز','اعتبارسنجی و ثبت وابستگی') { Set-WorkflowStep 1 'بررسی فایل اجرایی' 'نسخه محلی ControlMyMonitor بررسی می‌شود.'; $null = Install-ControlMyMonitor; Set-WorkflowStep 2 'دریافت و اعتبارسنجی' 'در صورت نیاز فایل رسمی دریافت و اعتبارسنجی می‌شود.'; Set-WorkflowStep 3 'ثبت وابستگی' 'وضعیت موتور DDC/CI و مسیر فایل به‌روزرسانی می‌شود.'; Update-ToolState; Write-AppLog 'DDC/CI helper installation completed.' } })"
+PCDisplaySwitch.ps1,4746,"Invoke-UiTask (Get-LocalizedText 'msg.07') @('اعتبارسنجی روش جدید','ذخیره تنظیم ControlMyMonitor','باطل‌کردن تأییدهای قدیمی') {"
+PCDisplaySwitch.ps1,4749,Set-WorkflowStep 1 'اعتبارسنجی روش جدید' 'تنظیم UseOnlyOneByte برای VCP 0x60.'
+PCDisplaySwitch.ps1,4752,Set-WorkflowStep 2 'ذخیره تنظیم ControlMyMonitor' 'ذخیره حالت بایتی جدید در فایل تنظیم ابزار.'
+PCDisplaySwitch.ps1,4755,Set-WorkflowStep 3 'باطل‌کردن تأییدهای قدیمی' 'چون روش خواندن تغییر کرده، هر دو ورودی باید دوباره بررسی شوند.'
+PCDisplaySwitch.ps1,4757,Show-Message (Get-LocalizedText 'msg.08') 'PCDisplaySwitch · روش DDC/CI' 'OK' 'Information' | Out-Null
+PCDisplaySwitch.ps1,4768,"$script:BtnTestDp.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.09') @('بررسی نمایشگر ورودی و کد انتخابی','ارسال فرمان DP','بررسی پاسخ DDC/CI','تأیید فیزیکی تصویر PC') { Invoke-InputTest 'DP' } })"
+PCDisplaySwitch.ps1,4769,"$script:BtnTestHdmi.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.10') @('بررسی نمایشگر ورودی و کد انتخابی','ارسال فرمان HDMI','بررسی پاسخ DDC/CI','تأیید فیزیکی تصویر Console') { Invoke-InputTest 'HDMI' } })"
+PCDisplaySwitch.ps1,4771,"Invoke-UiTask (Get-LocalizedText 'msg.11') @('اعتبارسنجی کدهای DP و HDMI','بررسی کالیبراسیون‌های تصویری','ذخیره تنظیمات ورودی') {"
+PCDisplaySwitch.ps1,4772,Set-WorkflowStep 1 'اعتبارسنجی کدهای DP و HDMI' 'هر دو کد باید معتبر، متفاوت و در بازه یک‌بایتی باشند.'
+PCDisplaySwitch.ps1,4778,if ($newDpCode -eq $newHdmiCode) { throw 'مقدار HDMI و DisplayPort باید متفاوت باشد.' }
+PCDisplaySwitch.ps1,4784,Set-WorkflowStep 2 'بررسی کالیبراسیون‌های تصویری' 'تأییدهای قبلی فقط برای همان نمایشگر و همان کد ورودی معتبر هستند.'
+PCDisplaySwitch.ps1,4789,Set-WorkflowStep 3 'ذخیره تنظیمات ورودی' 'ثبت کدها و وضعیت تأیید تصویری.'
+PCDisplaySwitch.ps1,4793,Show-Message (Get-LocalizedText 'msg.12') 'PCDisplaySwitch · ورودی‌ها آماده‌اند' 'OK' 'Information' | Out-Null
+PCDisplaySwitch.ps1,4795,Show-Message (Get-LocalizedText 'msg.13') 'PCDisplaySwitch · تأیید ورودی لازم است' 'OK' 'Warning' | Out-Null
+PCDisplaySwitch.ps1,4799,"$script:BtnSaveLayout.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.14') @('اعتبارسنجی دستگاه‌ها','تأیید ورودی DP','ذخیره فایل چیدمان','ثبت وضعیت نهایی') { Set-WorkflowStep 1 'اعتبارسنجی دستگاه‌ها' 'هر دو مانیتور و شناسه فیزیکی آن‌ها بررسی می‌شوند.'; Save-DeviceSelections; Set-WorkflowStep 2 'تأیید ورودی DP' 'تصویر واقعی دسکتاپ PC باید روی نمایشگر ورودی تأیید شود.'; Save-PCLayout -Force; Set-WorkflowStep 4 'ثبت وضعیت نهایی' 'چیدمان مانیتورها و موقعیت پنجره‌ها ذخیره می‌شوند.'; $null = Save-PCWindowLayout; Update-ToolState } })"
+PCDisplaySwitch.ps1,4800,"$script:BtnInstallTool.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.15') @('بررسی نسخه ابزار','دریافت از NirSoft در صورت نیاز','اعتبارسنجی SHA-256 و نصب') { Set-WorkflowStep 1 'بررسی نسخه ابزار' 'نسخه فعلی MultiMonitorTool بررسی می‌شود.'; $null = Install-MultiMonitorTool; Set-WorkflowStep 2 'اعتبارسنجی SHA-256' 'فایل دریافت‌شده با هش پین‌شده مقایسه می‌شود.'; Set-WorkflowStep 3 'ثبت و آماده‌سازی' 'مسیر ابزار و وضعیت وابستگی به‌روزرسانی می‌شود.'; Update-ToolState; Write-AppLog 'Windows display-layout helper installation completed.' } })"
+PCDisplaySwitch.ps1,4801,"$script:BtnAutoStart.Add_Click({ Invoke-UiTask (Get-LocalizedText 'msg.16') @('بررسی وضعیت فعلی','اعمال تنظیم کاربر','اعتبارسنجی Shortcut') { Set-WorkflowStep 1 'بررسی وضعیت فعلی' 'Shortcut اجرای خودکار کاربر جاری بررسی می‌شود.'; $enabled = -not (Test-AutoStartEnabled); Set-WorkflowStep 2 'اعمال تنظیم کاربر' 'اجرای خودکار همراه Windows تغییر می‌کند.'; Set-AutoStartWithWindows $enabled; Set-WorkflowStep 3 'اعتبارسنجی Shortcut' 'مسیر لانچر و حالت شروع در System Tray بررسی می‌شود.'; Write-AppLog ('Automatic startup ' + $(if ($enabled) { 'enabled' } else { 'disabled' }) + ' by user.') } })"
+PCDisplaySwitch.ps1,4809,"Invoke-UiTask (Get-LocalizedText 'msg.17') @('اعتبارسنجی وضعیت فعلی','ذخیره روش انتخاب‌شده') {"
+PCDisplaySwitch.ps1,4812,throw 'برای تغییر رفتار Console MODE ابتدا به PC MODE برگرد.'
+PCDisplaySwitch.ps1,4814,Set-WorkflowStep 1 'اعتبارسنجی وضعیت فعلی' 'روش نمایشگر فقط در حالت PC قابل تغییر است.'
+PCDisplaySwitch.ps1,4817,Set-WorkflowStep 2 'ذخیره روش انتخاب‌شده' 'تنظیم جدید برای تعویض بعدی پروفایل ذخیره می‌شود.'
+PCDisplaySwitch.ps1,4821,Show-Message (Get-LocalizedText 'msg.18') 'PCDisplaySwitch · حالت نمایشگر' 'OK' 'Warning' | Out-Null
+PCDisplaySwitch.ps1,4823,Show-Message (Get-LocalizedText 'msg.19') 'PCDisplaySwitch · حالت نمایشگر' 'OK' 'Information' | Out-Null
+PCDisplaySwitch.ps1,4836,"Invoke-UiTask (Get-LocalizedText 'msg.20') @('پاک‌کردن فهرست رویدادها','ذخیره وضعیت گزارش') {"
+PCDisplaySwitch.ps1,4837,Set-WorkflowStep 1 'پاک‌کردن فهرست رویدادها' 'رویدادهای فعلی از پنل Activity حذف می‌شوند.'
+PCDisplaySwitch.ps1,4840,Set-WorkflowStep 2 'ذخیره وضعیت گزارش' 'فایل گزارش محلی پاک شد.'
+PCDisplaySwitch.ps1,4902,Set-UiDiagnosticText $script:DdcText 'نقشه DP/HDMI این نمایشگر ورودی هنوز از نظر فیزیکی کامل تأیید نشده است. ابتدا کدهای کاندید را ذخیره کن، سپس تست DP و HDMI را جداگانه انجام بده و فقط وقتی تصویر واقعی هر منبع دیده شد Yes بزن. اگر نمایشگر ورودی تصویر ندارد، از Recover-PC-Display.ps1 و OSD فیزیکی استفاده کن. تا تأیید هر دو ورودی، تعویض خودکار مسدود است.'
+PCDisplaySwitch.ps1,4903,Write-AppLog 'نمایشگر ورودی physical input map is not fully reviewed; PC/Console profile switching remains blocked until both DP and HDMI signals are confirmed.'
+PCDisplaySwitch.ps1,4927,Set-UiTextBlockText $script:StatusText 'اسکن اولیه کامل نشد؛ از تب تنظیم نمایشگرها گزینه بازخوانی را اجرا کن.'
+Start-PCDisplaySwitch.ps1,73,"$pattern = '(?<![A-Za-z0-9_])(?:https?://[^\s،؛,]+|""(?:[A-Za-z]:\\|\\\\)[^""]+""|(?:[A-Za-z]:\\|\\\\)[^\s،؛,]+|%[A-Za-z_][A-Za-z0-9_]*%|\{[0-9A-Fa-f-]{36}\}|\([A-Za-z0-9][A-Za-z0-9 \t._:/\\#%+@=&-]*\)|\[[A-Za-z0-9][A-Za-z0-9 \t._:/\\#%+@=&-]*\]|[/-]{1,2}[A-Za-z][A-Za-z0-9-]*|[+-]?[A-Za-z0-9][A-Za-z0-9_]*(?:(?:[ \t]+[A-Za-z0-9_]+)|(?:[ \t]*[._:/\\#%+@=&-][ \t]*[A-Za-z0-9_]+))*(?:[ \t]*%)?)(?![A-Za-z0-9_])'"
+Start-PCDisplaySwitch.ps1,82,$dialog.Title = 'PCDisplaySwitch · خطای راه‌اندازی'
+Start-PCDisplaySwitch.ps1,149,Set-StartupBidiText $heading 'PCDisplaySwitch اجرا نشد'
+Start-PCDisplaySwitch.ps1,159,Set-StartupBidiText $logLabel 'گزارش تشخیصی:'
+Start-PCDisplaySwitch.ps1,171,$button.Content = 'بستن'; $button.FlowDirection = [System.Windows.FlowDirection]::RightToLeft; $button.Width = 110; $button.Height = 38
