@@ -29,7 +29,7 @@
           "name": "powershell-package-checks",
           "tool": "pwsh",
           "status": "PASS",
-          "pass": 310,
+          "pass": 332,
           "fail": 0,
           "skip": 5
         },
@@ -92,18 +92,18 @@
     "requested_at_build": false,
     "note": "The final signature state is recorded in RELEASE_MANIFEST.json after signing; this embedded manifest cannot contain it."
   },
-  "package_digest": "510a943b0948cc9a3c9de52f407fd89f4dd51356c66346c290159e136b9214da",
+  "package_digest": "0671b872055ca5e02135b78ec0bbdc73943af9bb713c6f994db8d856018483f2",
   "application_license": "MIT License — applies to PCDisplaySwitch source code and the seven owner-created artwork files; third-party components retain their own applicable licenses and terms. See LICENSE, LICENSE-STATUS.md and THIRD_PARTY_NOTICES.md.",
   "files": [
     {
       "path": "ARTWORK-RIGHTS.md",
-      "size_bytes": 1841,
-      "sha256": "db7e0a2edaaf18bcce2edf91b240ba3ab1d694811c37762101ef1966a75f1bf7"
+      "size_bytes": 1820,
+      "sha256": "96f7d7aa6993ed00a2afba3a371974f500d504a06c688b08e823d2b53cd872be"
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 13591,
-      "sha256": "2bdc996a3c70f39173924b8cf0e49b038c2d254c39569833750ece8522014750"
+      "size_bytes": 14160,
+      "sha256": "e7e96ba6d300f7dcc25dbff46b06b386ec8c3a271e9a789e3d284fc1a7a3592b"
     },
     {
       "path": "Diagnose-PCDisplaySwitch-DDC.ps1",
@@ -112,8 +112,8 @@
     },
     {
       "path": "Install-PCDisplaySwitch.ps1",
-      "size_bytes": 12718,
-      "sha256": "e45eae74f69e06700e1bb3c0c25537cafbbf7d9c6ec7e19547e7c7e351f3808b"
+      "size_bytes": 12832,
+      "sha256": "f315ea0eb55b98c57a5f732a04532f9c28809b0159f4fc267b7584103ae4d460"
     },
     {
       "path": "Install.cmd",
@@ -122,13 +122,13 @@
     },
     {
       "path": "LICENSE",
-      "size_bytes": 1073,
-      "sha256": "d0b0712f7a5e90bfbfa267bbad66e100d5fc9e44b6175ff66ebcbac70143411d"
+      "size_bytes": 1072,
+      "sha256": "d99f7907115b09ad2b6a3f5942723ff064f24ed519ac26c0d9acade01a188c33"
     },
     {
       "path": "LICENSE-STATUS.md",
-      "size_bytes": 1937,
-      "sha256": "00b528233e945d96acfd5353fc651a4205a8ddb8c430f6a2fdaa3f69b6e9d5d8"
+      "size_bytes": 1904,
+      "sha256": "7bf755571dee10820948f7583ec37c6e9941938a8cc8f64359741d76e8cf5ddf"
     },
     {
       "path": "OFL.txt",
@@ -136,9 +136,19 @@
       "sha256": "f63a3eb41bea840deb4b204a4036832bd4d23ea642f1ad8d7584b564d7388bc1"
     },
     {
+      "path": "PCDisplaySwitch.Automation.ps1",
+      "size_bytes": 26904,
+      "sha256": "df54ed241604b7c41919946dcd841feecf84200c395b7a7990b5b17667bc9da4"
+    },
+    {
+      "path": "PCDisplaySwitch.Localization.ps1",
+      "size_bytes": 12023,
+      "sha256": "a2b4ac9f1dc7b4e63981e41903fee602c08f04838dc89d9ae17562009b88a481"
+    },
+    {
       "path": "PCDisplaySwitch.ps1",
-      "size_bytes": 373738,
-      "sha256": "fc8e05146a62be05f04cbce15546cfd23c809d77b287c202ee7ce1f570e75e8d"
+      "size_bytes": 391583,
+      "sha256": "89e7a17fd8cf70404b8e37d0711ae113c8245f9a8e7c3694bf90a7d70c5ed318"
     },
     {
       "path": "PRIVACY.md",
@@ -148,27 +158,27 @@
     {
       "path": "QA_STATIC_RESULTS.json",
       "size_bytes": 1541,
-      "sha256": "2ae7cec36b6df4b4e00b9368a6981ac45032173e523306e8326715b29470f256"
+      "sha256": "83ef35980bc79d6cea4f9bc56edff0f49e273976552ec74e6759dea00ae93fe9"
     },
     {
       "path": "README.md",
-      "size_bytes": 3186,
-      "sha256": "e5a37d19428e663aa7e3f9d0d75ad5f522f4fbee26f89b6a89946f1a6a9ad491"
+      "size_bytes": 5389,
+      "sha256": "6491e679fd28bd74203e583b25756428368ae91c577ce2dc3a8787b26a00ec6b"
     },
     {
       "path": "README_FA.md",
-      "size_bytes": 7217,
-      "sha256": "4c85c7a6cf271fab0f9b986ce22d4eb1f17bf3e2c5e106e65c1a7bb30cb2f805"
+      "size_bytes": 10846,
+      "sha256": "f3e2134c74b2e7e5730ca771e8d41130ba2522eed23d23394ac1af835deebb27"
     },
     {
       "path": "RELEASE_CHECKLIST.md",
-      "size_bytes": 3500,
-      "sha256": "c98caf52c9d0a6f83dac45edb8f06c02b5c57651c023f73f1ca133317f998eb2"
+      "size_bytes": 3457,
+      "sha256": "5014c263be721443051a72b949e06cfc5bb2de4cbee2e1727d53a803cd9c66b7"
     },
     {
       "path": "RELEASE_NOTES_FA.md",
-      "size_bytes": 3561,
-      "sha256": "40067c1d26fad41c0a4b849d811598cc1a8ac00e809ebfcd6f164fe6c637f91c"
+      "size_bytes": 3535,
+      "sha256": "a326c897f95dc612e1855033bd7628f0b38501ae9b1c725f1ff4080f72313192"
     },
     {
       "path": "Recover-PC-Display.ps1",
@@ -198,17 +208,17 @@
     {
       "path": "TEST_REPORT.md",
       "size_bytes": 2251,
-      "sha256": "b4dbea2430e74b76a11fe9b477f5f4b31253e2c06bf59054394d63071aa957e1"
+      "sha256": "ae63c70bb0b1e305f1d80d27303a47d5bb9333443ef81a77060457bd2b622cca"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
-      "size_bytes": 3322,
-      "sha256": "3d86c9df0139269d3113ab79329d3e7aec13ca7646a4f1b50f016d69889a0ffd"
+      "size_bytes": 3423,
+      "sha256": "113547fc31486efeb9374823c3b2b1f0b91bd89a2fcf3f1e8d23402ffe67bf17"
     },
     {
       "path": "Test-PCDisplaySwitch.ps1",
-      "size_bytes": 98998,
-      "sha256": "b5f77f3ccd7b4b4a75a0123aec35da57b5d5c5ea9efd98948341922b7c34cab5"
+      "size_bytes": 104677,
+      "sha256": "4121a200fa49d85c03974f25c325b3d60f5328b75069e3b774e16fb49a5d80bf"
     },
     {
       "path": "UPGRADE_NOTES_FA.md",
@@ -227,18 +237,88 @@
     },
     {
       "path": "WEBSITE-PUBLISHING.md",
-      "size_bytes": 2355,
-      "sha256": "fad14cfd7ff3e46bebdfd729f918b79092b1bedddf07609ba1c6677b13bd1348"
+      "size_bytes": 2321,
+      "sha256": "d6e49229be8b482fb9077c1e1ee36ffe0183134172c23eb4656f9f7b56dae929"
     },
     {
       "path": "WINDOWS_VALIDATION.md",
-      "size_bytes": 5099,
-      "sha256": "00c6a8ceea508eb9b373e6b128656b7912258a74227a8dd83f3d97dc0f2ac398"
+      "size_bytes": 6190,
+      "sha256": "c3a9b18fb7a47b7affbaa635a389cd2335096bb465192eb66a3f4665c85c97ab"
     },
     {
       "path": "assets/console-mode.png",
       "size_bytes": 307794,
       "sha256": "05a759643300ee7f2370e7cf0c7668269b9fbe8ee3df00dfc5534eacf78da201"
+    },
+    {
+      "path": "assets/flags/br.png",
+      "size_bytes": 2408,
+      "sha256": "579135da66f675cf1f7d543eff9fe9ecf13c2dca4adad3e6bea29897f0a2c085"
+    },
+    {
+      "path": "assets/flags/cn.png",
+      "size_bytes": 785,
+      "sha256": "3120dee6843a94f496f15b28d4c2acc329ae9c403f3f20795a164ebebb90fa5b"
+    },
+    {
+      "path": "assets/flags/de.png",
+      "size_bytes": 169,
+      "sha256": "e4ddc87aa74ce7558c73d0e69bb0a63d39763f6cabbeab3d3d77ee99a6ca0184"
+    },
+    {
+      "path": "assets/flags/es.png",
+      "size_bytes": 1094,
+      "sha256": "d2ad52c329c65803dd006acbdbe3bc46a08c9568644e37980aacc4d9aadb8c14"
+    },
+    {
+      "path": "assets/flags/fr.png",
+      "size_bytes": 183,
+      "sha256": "7f9e7a17fe371a0d640b3ddc45aa6d0a5ee5b851ffaf3900a3ece4bcfd4f909b"
+    },
+    {
+      "path": "assets/flags/ir.png",
+      "size_bytes": 1785,
+      "sha256": "df43f9f055d1110664af08c815be06f4d91829a08b3b130a5626497d49ce7de9"
+    },
+    {
+      "path": "assets/flags/it.png",
+      "size_bytes": 189,
+      "sha256": "858c03303aa223ef7d977267fc455b89730849eedf0105f01d02c5bbbfb36463"
+    },
+    {
+      "path": "assets/flags/jp.png",
+      "size_bytes": 756,
+      "sha256": "12bfe21c014d72e1268912a4923ea37fd6e4a0fd3893fd64cfc12f152fb618f4"
+    },
+    {
+      "path": "assets/flags/kr.png",
+      "size_bytes": 2277,
+      "sha256": "8268ed8b3f621ba625ac2cdf0f71a5c9620b65c7b4a95110a5cc86055e81752b"
+    },
+    {
+      "path": "assets/flags/nl.png",
+      "size_bytes": 178,
+      "sha256": "274ceb0481cbf8343b26777d7bc497053939c93878c17e465411c31bf574e61e"
+    },
+    {
+      "path": "assets/flags/pl.png",
+      "size_bytes": 168,
+      "sha256": "6f82dbb6a0f45fafcb1bc13609c0c40a6c79bbe1ea93d32168fdcf900c0f3535"
+    },
+    {
+      "path": "assets/flags/ru.png",
+      "size_bytes": 176,
+      "sha256": "0d13e358d032308efd30a58b9141bdedc54286c75cb22095a3d242b32d936e41"
+    },
+    {
+      "path": "assets/flags/tr.png",
+      "size_bytes": 1171,
+      "sha256": "cdfabc6ffb9159b65d5f34ed11e03e23ef01a447befe74298c50982a76673258"
+    },
+    {
+      "path": "assets/flags/us.png",
+      "size_bytes": 2042,
+      "sha256": "9269321d52023a7a9a4179b4e2c9292a8464df5bc5e949e22bbfb43f9fb15f4d"
     },
     {
       "path": "assets/fonts/Dastkhat-Bold.ttf",
@@ -279,6 +359,36 @@
       "path": "assets/workspace-hero.jpg",
       "size_bytes": 221212,
       "sha256": "95ca939f0a0372e126c1e613ffcc4bfea4e6e39c3b4e79f98f98bdad2ff343ba"
+    },
+    {
+      "path": "docs/AUDIT_2026-12-14.md",
+      "size_bytes": 6997,
+      "sha256": "83bd8f2634700b6c4811daeba9482676859e395b13120c9f083f3e48b02731cd"
+    },
+    {
+      "path": "docs/L10N_AUDIT.md",
+      "size_bytes": 1054,
+      "sha256": "ee2da101ed284e545ba3011d6d0d8efa9270a3c0e5eeedd86656e48b9acbaa13"
+    },
+    {
+      "path": "docs/l10n-inventory.csv",
+      "size_bytes": 66495,
+      "sha256": "6b300ea3e60d91389b473864d0bc1eed7f5e3fd1b9dfebbccaa1a1969744b814"
+    },
+    {
+      "path": "locales/en-US.json",
+      "size_bytes": 6674,
+      "sha256": "a4e2db6b09a9570641fee044400a3cb09c0288464c1b651ed9caa5e9a784d85d"
+    },
+    {
+      "path": "locales/en-US.runtime.json",
+      "size_bytes": 60354,
+      "sha256": "0d6579f274c86009ba2aff8b3aae8b439690a90e618f120afb7884e7db9942f3"
+    },
+    {
+      "path": "locales/fa-IR.json",
+      "size_bytes": 9873,
+      "sha256": "a362b1fed096c0cb2a98184bc3f4847c9fba027b599f81ed622ab5d6556b5375"
     },
     {
       "path": "qa/hardware-results.template.json",

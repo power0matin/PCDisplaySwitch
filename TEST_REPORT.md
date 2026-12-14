@@ -4,7 +4,7 @@
 
 ## Static validation (executed in the build environment)
 
-- `powershell-package-checks` (pwsh): **PASS** — pass 310, fail 0, skip 5
+- `powershell-package-checks` (pwsh): **PASS** — pass 332, fail 0, skip 5
 - `launcher-payload-integrity` (mono): **PASS** — pass 56, fail 0, skip 0
 - `build-gate-unit-tests` (python-unittest): **PASS** — pass 44, fail 0, skip 0
 
