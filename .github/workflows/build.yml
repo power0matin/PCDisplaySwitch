@@ -45,11 +45,14 @@ jobs:
           path: dist/*
 
   release:
-    name: Publish v1.0.5 Preview release
+    name: Publish v1.0.5 release
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
-      startsWith(github.event.head_commit.message, 'chore(release): prepare v1.0.5-preview')
+      (
+        startsWith(github.event.head_commit.message, 'chore(release): prepare v1.0.5-preview') ||
+        startsWith(github.event.head_commit.message, 'chore(release): promote v1.0.5-release')
+      )
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -60,16 +63,16 @@ jobs:
         with:
           name: PCDisplaySwitch-build
           path: dist
-      - name: Publish GitHub Pre-release
+      - name: Update existing GitHub release to full release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.5
           target_commitish: ${{ github.sha }}
-          name: PCDisplaySwitch 1.0.5 Preview
+          name: PCDisplaySwitch 1.0.5
           body_path: RELEASE_NOTES_FA.md
           draft: false
-          prerelease: true
-          make_latest: false
+          prerelease: false
+          make_latest: true
           fail_on_unmatched_files: true
           overwrite_files: true
           files: |
