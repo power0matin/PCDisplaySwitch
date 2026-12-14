@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Set-StrictMode -Version Latest
 
-# PCDisplaySwitch 1.0.4 - Windows PowerShell 5.1 + WPF
+# PCDisplaySwitch 1.0.5 - Windows PowerShell 5.1 + WPF
 # App-wide typography: Dastkhat is the single font for all WPF and tray UI text, including technical fields and diagnostics.
 # Mixed Persian/Latin strings use Unicode bidi isolates.
 # Safe Mode is the migrated default; strict topology detach requires explicit user opt-in.
@@ -14,8 +14,8 @@ Set-StrictMode -Version Latest
 # Windows display layout is managed by the official NirSoft MultiMonitorTool CLI.
 
 $AppName = 'PCDisplaySwitch'
-$AppVersion = '1.0.4'
-$AppDisplayVersion = '1.0.4'
+$AppVersion = '1.0.5'
+$AppDisplayVersion = '1.0.5'
 # The release channel is declared once, by the build, in BUILD_MANIFEST.json (never hardcoded here).
 $AppReleaseChannel = 'Unverified build'
 try {
