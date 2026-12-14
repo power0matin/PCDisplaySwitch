@@ -1,16 +1,16 @@
-﻿# Website publishing checklist — PCDisplaySwitch 1.0.4 Preview
+﻿# Website publishing checklist — PCDisplaySwitch 1.0.5 Preview
 
 The release channel is recorded in `RELEASE_MANIFEST.json` (next to the archives) and `BUILD_MANIFEST.json`. Publish the channel exactly as recorded; do not describe a Preview or Release Candidate as Stable.
 
 ## Listing
 
 - Product: PCDisplaySwitch
-- Version: 1.0.4 (Preview; publish as a GitHub Pre-release, not Stable)
+- Version: 1.0.5 (Preview; publish as a GitHub Pre-release, not Stable)
 - Publisher/maintainer: Matin Shahabadi. Describe the publisher as verified only if `RELEASE_MANIFEST.json` shows `signing.status: signed-verified`.
 - Platform: Windows 10/11 x64
 - Runtime: PCDisplaySwitch.exe (embeds the application, runs it with Windows PowerShell 5.1 + WPF)
-- Download: `PCDisplaySwitch-1.0.4-win-x64.zip` (contains `PCDisplaySwitch.exe`, `Install.cmd`, `Uninstall.cmd`, documentation and `SHA256SUMS.txt`)
-- Source package: `PCDisplaySwitch-1.0.4-source.zip`
+- Download: `PCDisplaySwitch-1.0.5-win-x64.zip` (contains `PCDisplaySwitch.exe`, `Install.cmd`, `Uninstall.cmd`, documentation and `SHA256SUMS.txt`)
+- Source package: `PCDisplaySwitch-1.0.5-source.zip`
 - Project license: MIT for PCDisplaySwitch source code and the seven owner-created artwork files. Dastkhat, NirSoft utilities and Microsoft components retain their own applicable terms; see `LICENSE`, `LICENSE-STATUS.md` and `THIRD_PARTY_NOTICES.md`.
 - Website: https://matinshahabadi.ir/
 - Maintainer profile: https://github.com/power0matin

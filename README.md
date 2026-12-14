@@ -19,16 +19,16 @@ Windows 10 / 11, Windows PowerShell 5.1, a monitor with DDC/CI and two inputs.
 
 ## Download & Install
 
-**Current version: 1.0.4 Preview.** Choose the Windows x64 package that fits your use case.
+**Current version: 1.0.5 Preview.** Choose the Windows x64 package that fits your use case.
 
 | Package | Download | Downloads |
 | --- | --- | --- |
-| Windows x64 ZIP (recommended) | [![Windows ZIP x64](https://img.shields.io/badge/Windows-ZIP%20x64-0078D4?logo=windows&logoColor=white)](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.4/PCDisplaySwitch-1.0.4-win-x64.zip) | [![Downloads](https://img.shields.io/github/downloads-pre/power0matin/PCDisplaySwitch/v1.0.4/PCDisplaySwitch-1.0.4-win-x64.zip?displayAssetName=false&label=Downloads&color=green)](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.4/PCDisplaySwitch-1.0.4-win-x64.zip) |
-| Windows x64 standalone EXE | [![Windows EXE x64](https://img.shields.io/badge/Windows-EXE%20x64-0078D4?logo=windows&logoColor=white)](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.4/PCDisplaySwitch.exe) | [![Downloads](https://img.shields.io/github/downloads-pre/power0matin/PCDisplaySwitch/v1.0.4/PCDisplaySwitch.exe?displayAssetName=false&label=Downloads&color=green)](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.4/PCDisplaySwitch.exe) |
+| Windows x64 ZIP (recommended) | [![Windows ZIP x64](https://img.shields.io/badge/Windows-ZIP%20x64-0078D4?logo=windows&logoColor=white)](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.5/PCDisplaySwitch-1.0.5-win-x64.zip) | [![Downloads](https://img.shields.io/github/downloads-pre/power0matin/PCDisplaySwitch/v1.0.5/PCDisplaySwitch-1.0.5-win-x64.zip?displayAssetName=false&label=Downloads&color=green)](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.5/PCDisplaySwitch-1.0.5-win-x64.zip) |
+| Windows x64 standalone EXE | [![Windows EXE x64](https://img.shields.io/badge/Windows-EXE%20x64-0078D4?logo=windows&logoColor=white)](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.5/PCDisplaySwitch.exe) | [![Downloads](https://img.shields.io/github/downloads-pre/power0matin/PCDisplaySwitch/v1.0.5/PCDisplaySwitch.exe?displayAssetName=false&label=Downloads&color=green)](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.5/PCDisplaySwitch.exe) |
 
 Extract the ZIP and run `Install.cmd` to install for the current Windows user, or run `PCDisplaySwitch.exe` directly for portable use. The standalone EXE can also be run directly without extracting the ZIP.
 
-Verify downloaded files against [`SHA256SUMS.txt`](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.4/SHA256SUMS.txt) before running them. See the [complete v1.0.4 release](https://github.com/power0matin/PCDisplaySwitch/releases/tag/v1.0.4) for all assets and release notes.
+Verify downloaded files against [`SHA256SUMS.txt`](https://github.com/power0matin/PCDisplaySwitch/releases/download/v1.0.5/SHA256SUMS.txt) before running them. See the [complete v1.0.5 release](https://github.com/power0matin/PCDisplaySwitch/releases/tag/v1.0.5) for all assets and release notes.
 
 ## Build from source
 

@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.0.5
 
 - Add configurable, validated global PC/Console hotkeys with conflict rollback.
 - Add opt-in input-source switching on Windows suspend and confirmed power-off; classify System event 1074 and skip logoff, restart and unclassified shutdowns. It sends only calibrated VCP 0x60 commands and does not change Windows display topology or claim visual confirmation.
 - Add an opt-in loopback-only HTTP automation API with Bearer authentication, bounded command queue, status endpoint and orderly shutdown.
 - Add an advanced automation settings dialog and harden saved workspace restoration with snapshot bounds checks and fallback to the current primary display when a saved monitor is unavailable.
+- Add Persian/English language selection with a frameless selector overlay, blurred application backdrop and pointer feedback on selectable controls.
+- Replace theme, language and window-control glyphs with vector icons; add a state-aware Maximize/Restore control and localized tooltips.
+- Fix HDMI confirmation to require verified return to DisplayPort; discard queued lifecycle callbacks after timeout and require exact case-insensitive monitor-name fallback matching.
 
 
 ## 1.0.4

@@ -8,7 +8,7 @@ A build is labelled by what has actually been verified, never by intent:
 | Release Candidate | Preview + Windows runtime results from Windows PowerShell 5.1 for this exact source digest. |
 | Stable | Release Candidate + every gate below is PASS. |
 
-`build/build_release.py` computes the highest channel supported by evidence. For target v1.0.4, explicitly request `--channel preview`; this keeps the GitHub release type at Preview / pre-release even if Windows evidence is supplied later. Stable remains blocked until every mandatory gate is PASS.
+`build/build_release.py` computes the highest channel supported by evidence. For target v1.0.5, explicitly request `--channel preview`; this keeps the GitHub release type at Preview / pre-release even if Windows evidence is supplied later. Stable remains blocked until every mandatory gate is PASS.
 
 ## Gates
 
