@@ -2,7 +2,17 @@
 
 Target: Windows 10/11 x64 with Windows PowerShell 5.1. No other Windows version, edition, language pack or PowerShell host is claimed to work until it has been tested and the result recorded.
 
-Nothing in this guide has been executed by the maintainers' build environment (Linux); every item below is NOT_RUN until a person runs it and records the result.
+The maintainers' build environment is Linux and cannot execute Windows PowerShell 5.1, WPF or physical monitor checks. The maintainer has separately reported successful completion of the Windows runtime and real-hardware validation for the published v1.0.5 build.
+
+## Maintainer-reported validation — 2026-12-19
+
+- Windows runtime validation: **PASS (maintainer-reported)**.
+- The exact PowerShell edition/version used for the manual validation has not been recorded in this repository.
+- Physical hardware acceptance on the maintainer's own PC/monitor setup: **PASS (maintainer-reported)**.
+- Scope: the tested setup only; this is not a certification of every monitor, GPU driver, firmware, adapter, dock or cable path.
+- Evidence limitation: the raw `windows-results.json`, completed hardware-results JSON and exact `package_digest` have not been committed to this source tree. Until those files are attached to the exact tested package digest, `build/build_release.py` cannot independently promote the automated Windows and hardware gates to PASS.
+
+The checklist below remains the repeatable test procedure and evidence template. A maintainer-reported result must not be confused with an automated, digest-bound build result.
 
 ## 1. Automated Windows runtime run
 

@@ -80,7 +80,8 @@
 
 ## وضعیت انتشار و اعتبارسنجی
 
-- کانال هدف این نسخه Preview است و باید به‌صورت GitHub Pre-release منتشر شود. تا زمانی که تمام Gateهای الزامی، از جمله آزمون Windows PowerShell 5.1، آزمون سخت‌افزار واقعی، امضای Authenticode و Pin مستقل ControlMyMonitor تکمیل نشده‌اند، نسخه Stable نیست.
+- سازنده تأیید کرده است که نسخه 1.0.5 را روی Windows و سخت‌افزار واقعی خودش با موفقیت آزمایش کرده است. گزارش خام این آزمایش‌ها و شناسه `package_digest` هنوز به مخزن اضافه نشده‌اند؛ بنابراین Build Gate تا زمان ثبت فایل‌های JSON متصل به همان `package_digest`، این دو مورد را به‌صورت خودکار PASS نمی‌کند.
+- این نسخه همچنان Preview است و Stable نیست؛ امضای Authenticode و Pin مستقل ControlMyMonitor نیز هنوز حل نشده‌اند.
 - امضای Authenticode: فایل اجرایی فقط وقتی ناشر تأییدشده دارد که در `RELEASE_MANIFEST.json` وضعیت `signed-verified` ثبت شده باشد. نام «Matin Shahabadi» در متادیتای فایل به‌تنهایی اثبات ناشر نیست.
 - فهرست آزمون‌های Windows و سخت‌افزار و محدودیت‌های شناخته‌شدهٔ DDC/CI، VCP 0x60، کابل، مبدل، داک و درایور: `WINDOWS_VALIDATION.md`. موارد باز: `RELEASE_CHECKLIST.md`.
 
