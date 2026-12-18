@@ -41,3 +41,9 @@ Unsigned. Authenticode signing is pending: no certificate was supplied. The publ
 | artwork_rights | PASS | Owner confirmation covers all seven artwork files. |
 
 See `RELEASE_CHECKLIST.md` for the owner actions that close each open gate and `WINDOWS_VALIDATION.md` for the Windows and hardware procedures.
+
+## Maintainer verification of v1.0.5 — reported 2026-12-19
+
+The maintainer reports that the published v1.0.5 build completed Windows PowerShell 5.1 runtime validation and real-hardware testing successfully on the maintainer's own setup. This is an owner-reported result for that setup, not a universal compatibility claim or an independent re-run by the Linux build environment.
+
+The current source checkout does not contain the raw Windows test JSON, completed hardware-result JSON or the exact tested `package_digest`. Consequently, the historical Linux build report above remains accurate for that build run, while the current automated release gate cannot yet consume the maintainer's manual result as digest-bound evidence. Keep the release channel at Preview until the matching evidence is attached and all other release gates are resolved.

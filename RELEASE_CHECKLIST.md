@@ -8,15 +8,15 @@ A build is labelled by what has actually been verified, never by intent:
 | Release Candidate | Preview + Windows runtime results from Windows PowerShell 5.1 for this exact source digest. |
 | Stable | Release Candidate + every gate below is PASS. |
 
-`build/build_release.py` computes the highest channel supported by evidence. For target v1.0.5, explicitly request `--channel preview`; this keeps the GitHub release type at Preview / pre-release even if Windows evidence is supplied later. Stable remains blocked until every mandatory gate is PASS.
+`build/build_release.py` computes the highest channel supported by evidence. For target v1.0.5, explicitly request `--channel preview`. The published GitHub Release is intentionally listed with `prerelease=false`, while the build artifact remains evidence-classified as Preview; GitHub's release-listing flag does not change the channel recorded in the artifact manifest. Stable remains blocked until every mandatory gate is PASS.
 
 ## Gates
 
 | Gate | How it is satisfied | State in this source tree |
 | --- | --- | --- |
 | Static tests | Run automatically by the build; exit code, result file and counts are validated. | Automatic |
-| Windows runtime | Run `Test-PCDisplaySwitch.ps1 -ResultsPath` on Windows PowerShell 5.1 from the installed package and pass the file with `--windows-results` (see `WINDOWS_VALIDATION.md`). | NOT_RUN |
-| Hardware validation | Complete the hardware acceptance checklist on real hardware and pass a filled `qa/hardware-results.template.json` with `--hardware-results`. This is owner attestation; the build only checks that every required item is PASS and bound to the same source digest. | NOT_RUN |
+| Windows runtime | The maintainer reports that the v1.0.5 package passed on Windows PowerShell 5.1. Preserve the test output and pass its JSON result with `--windows-results`; it must match the exact package digest (see `WINDOWS_VALIDATION.md`). | MAINTAINER-REPORTED PASS; digest-bound JSON pending |
+| Hardware validation | The maintainer reports that the real-hardware acceptance test passed on their own setup. Add the monitor, GPU/driver and signal-path details to a completed copy of `qa/hardware-results.template.json`, with every required result PASS, and pass it with `--hardware-results`. | MAINTAINER-REPORTED PASS; digest-bound JSON pending |
 | Authenticode | Provide `PCDS_SIGNING_CERT_PATH` (+ `PCDS_SIGNING_CERT_PASSWORD`, `PCDS_SIGNTOOL_PATH`). The build signs with SHA-256 and an RFC 3161 timestamp, verifies the signature and checks the signer name before marking the publisher verified. | UNRESOLVED (no certificate) |
 | ControlMyMonitor pin | Download the official archive, verify it, then set `$CmmPinnedVersion`, `$CmmPinnedZipSha256`, `$CmmPinnedExeSha256` in `PCDisplaySwitch.ps1`. Never guess a hash. | UNRESOLVED (unpinned) |
 | Project license | MIT License is present and documented for project source code and owner-created artwork; third-party terms remain separate. | PASS |
@@ -24,10 +24,9 @@ A build is labelled by what has actually been verified, never by intent:
 
 ## Remaining release actions
 
-1. Run the Windows PowerShell 5.1 package validation described in `WINDOWS_VALIDATION.md`.
-2. Complete the physical monitor/console/PC acceptance checklist and provide evidence bound to the exact source digest.
-3. Obtain and use an Authenticode certificate, then verify the signature and publisher identity.
-4. Independently verify and pin ControlMyMonitor's archive and executable SHA-256 values; do not guess hashes.
+1. Preserve the already completed Windows and hardware test results as JSON evidence bound to the exact tested package digest, then pass them to the build as `--windows-results` and `--hardware-results`.
+2. Obtain and use an Authenticode certificate, then verify the signature and publisher identity.
+3. Independently verify and pin ControlMyMonitor's archive and executable SHA-256 values; do not guess hashes.
 
 The MIT project license and all seven artwork ownership records are resolved. They are not remaining release blockers.
 
