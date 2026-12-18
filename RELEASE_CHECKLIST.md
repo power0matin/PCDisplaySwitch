@@ -15,7 +15,7 @@ A build is labelled by what has actually been verified, never by intent:
 | Gate | How it is satisfied | State in this source tree |
 | --- | --- | --- |
 | Static tests | Run automatically by the build; exit code, result file and counts are validated. | Automatic |
-| Windows runtime | The maintainer reports that the v1.0.5 package passed on Windows PowerShell 5.1. Preserve the test output and pass its JSON result with `--windows-results`; it must match the exact package digest (see `WINDOWS_VALIDATION.md`). | MAINTAINER-REPORTED PASS; digest-bound JSON pending |
+| Windows runtime | The maintainer reports that the v1.0.5 package passed Windows runtime validation. Preserve the test output and pass its JSON result with `--windows-results`; it must match the exact package digest (see `WINDOWS_VALIDATION.md`). | MAINTAINER-REPORTED PASS; digest-bound JSON pending |
 | Hardware validation | The maintainer reports that the real-hardware acceptance test passed on their own setup. Add the monitor, GPU/driver and signal-path details to a completed copy of `qa/hardware-results.template.json`, with every required result PASS, and pass it with `--hardware-results`. | MAINTAINER-REPORTED PASS; digest-bound JSON pending |
 | Authenticode | Provide `PCDS_SIGNING_CERT_PATH` (+ `PCDS_SIGNING_CERT_PASSWORD`, `PCDS_SIGNTOOL_PATH`). The build signs with SHA-256 and an RFC 3161 timestamp, verifies the signature and checks the signer name before marking the publisher verified. | UNRESOLVED (no certificate) |
 | ControlMyMonitor pin | Download the official archive, verify it, then set `$CmmPinnedVersion`, `$CmmPinnedZipSha256`, `$CmmPinnedExeSha256` in `PCDisplaySwitch.ps1`. Never guess a hash. | UNRESOLVED (unpinned) |

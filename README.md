@@ -4,7 +4,7 @@ Windows tool that switches a monitor between a **PC** (DisplayPort) and a **game
 
 The user interface is available in Persian (فارسی) and English. Other language choices remain disabled until translations are included. Full documentation: [`README_FA.md`](README_FA.md).
 
-> **Status: Preview (v1.0.5).** The maintainer reports that Windows PowerShell 5.1 runtime validation and physical-hardware validation have been completed successfully on their own setup. The source tree does not yet include the digest-bound `windows-results.json` and hardware-result JSON required by the automated release gate, so the results are maintainer-attested rather than independently machine-verifiable by the build. This does not certify every monitor or signal path. The executable is not Authenticode-signed, and ControlMyMonitor does not have an independently verified SHA-256 pin. See [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) and [`WINDOWS_VALIDATION.md`](WINDOWS_VALIDATION.md).
+> **Status: Preview (v1.0.5).** The maintainer reports that Windows runtime validation and physical-hardware validation have been completed successfully on their own setup. The source tree does not yet include the digest-bound `windows-results.json` and hardware-result JSON required by the automated release gate, so the results are maintainer-attested rather than independently machine-verifiable by the build. This does not certify every monitor or signal path. The executable is not Authenticode-signed, and ControlMyMonitor does not have an independently verified SHA-256 pin. See [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) and [`WINDOWS_VALIDATION.md`](WINDOWS_VALIDATION.md).
 
 ## Features
 
